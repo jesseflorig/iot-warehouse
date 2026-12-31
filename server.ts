@@ -44,7 +44,7 @@ export function app(
       )
       const url = req.url!
       if (req.method === 'GET') {
-        if (url === '/api') return json(store.catalog())
+        if (url === '/api') return json({ ...store.catalog(), builds: store.builds() })
         let file: string, ext: string
         if (url === '/warehouse.svg' || url === '/favicon.svg') {
           file = 'dist' + url
@@ -71,7 +71,9 @@ export function app(
       )
       const body = JSON.parse((await bytes(req, 48 * 1024 * 1024)).toString())
       if (url === '/save') return json(await store.save(body))
-      if (url === '/open') await openFile(store.file(body.hash).path)
+      if (url === '/build') store.saveBuild(body)
+      else if (url === '/delete-build') store.deleteBuild(body.id, body.stamp)
+      else if (url === '/open') await openFile(store.file(body.hash).path)
       else if (url === '/status') store.remove(body.id, body.stamp, body.action)
       else throw new RangeError('Unknown request')
       json({})

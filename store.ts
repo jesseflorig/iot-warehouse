@@ -1,3 +1,4 @@
+import { pinConflict, type Build } from './builds.ts'
 import { validateSheets } from './validate-technical.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -132,6 +133,53 @@ export function warehouse(root: string, fetchFile = download) {
     }
     if (version !== 3) db.exec('PRAGMA user_version=3')
   })
+  db.exec('CREATE TABLE IF NOT EXISTS builds(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+  function builds(): Build[] {
+    return db
+      .prepare('SELECT body FROM builds ORDER BY rowid DESC')
+      .all()
+      .map((row) => JSON.parse(String(row.body)))
+  }
+  function saveBuild(input: Build) {
+    transaction(() => {
+      const old = builds().find((b) => b.id === input.id)
+      check(
+        input.id === '' || (old && old.stamp === input.stamp),
+        'Build changed. Reload before editing.',
+      )
+      check(Array.isArray(input.parts) && input.parts.length, 'Add a component first.')
+      const products = catalog().products
+      const retained = [...(old?.parts ?? [])]
+      const parts = input.parts.map(({ id, version, pin }) => {
+        const p = products.find((p) => p.id === id)
+        check(p && p.versions.includes(version), 'Component or revision unavailable.')
+        if (p.archived) {
+          const match = retained.findIndex((part) => part.id === id && part.version === version)
+          check(match >= 0, 'Restore archived components before adding them.')
+          retained.splice(match, 1)
+        }
+        return { id, version, pin: str(pin) }
+      })
+      const conflict = pinConflict(parts)
+      check(!conflict, conflict)
+      const build: Build = {
+        id: old?.id ?? randomUUID(),
+        stamp: Math.max(Date.now(), (old?.stamp ?? 0) + 1),
+        name: required(input.name),
+        parts,
+      }
+      db.prepare('INSERT OR REPLACE INTO builds VALUES (?,?)').run(build.id, JSON.stringify(build))
+    })
+  }
+  function deleteBuild(id: string, stamp: number) {
+    transaction(() => {
+      check(
+        builds().some((b) => b.id === id && b.stamp === stamp),
+        'Build changed. Reload before deleting.',
+      )
+      db.prepare('DELETE FROM builds WHERE id=?').run(id)
+    })
+  }
   function catalog(): Catalog {
     const products: Product[] = db
       .prepare('SELECT body FROM products')
@@ -228,6 +276,10 @@ export function warehouse(root: string, fetchFile = download) {
       if (action === 'delete') {
         check(p.archived, 'Archive before deleting')
         check(
+          !builds().some((b) => b.parts.some((part) => part.id === id)),
+          'Remove this component from saved builds before deleting it.',
+        )
+        check(
           !catalog().products.some((x) =>
             x.technical?.some((s) => s.specs.some((r) => r.target === id)),
           ),
@@ -247,5 +299,5 @@ export function warehouse(root: string, fetchFile = download) {
     check(v, 'Missing attachment')
     return { path: path(v), ext: v.ext }
   }
-  return { catalog, save, remove, file, close: () => db.close() }
+  return { catalog, builds, saveBuild, deleteBuild, save, remove, file, close: () => db.close() }
 }

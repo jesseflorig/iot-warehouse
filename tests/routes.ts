@@ -26,13 +26,14 @@ test('only known navigation paths receive the application shell', () => {
     '/',
     '/catalog',
     '/archive',
+    '/workbench',
     '/archive/part-1/photographs',
     '/catalog/feather',
   ]) {
     assert.ok(appPath.test(path))
     assert.equal(href(parse(path)), path)
   }
-  for (const path of ['/api', '/image/abc', '/catalog/../files', '/archive/p/other']) {
+  for (const path of ['/api', '/image/abc', '/catalog/../files', '/archive/p/other', '/workbench/part']) {
     assert.ok(!appPath.test(path))
   }
 })

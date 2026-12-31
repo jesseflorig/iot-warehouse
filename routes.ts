@@ -1,5 +1,5 @@
 import { uniqueTags } from './model.ts'
-export const pages = ['Dashboard', 'Catalog', 'Archive'] as const
+export const pages = ['Dashboard', 'Catalog', 'Workbench', 'Archive'] as const
 export const tabs = ['Overview', 'Photographs', 'Documents'] as const
 export type Page = (typeof pages)[number]
 export type Tab = (typeof tabs)[number]
@@ -13,7 +13,8 @@ export type View = {
   query: string
 }
 
-export const appPath = /^\/(?:(catalog|archive)(?:\/([\w-]+)(?:\/(photographs|documents))?)?\/?)?$/
+export const appPath =
+  /^\/(?:(catalog|archive|workbench(?=\/?$))(?:\/([\w-]+)(?:\/(photographs|documents))?)?\/?)?$/
 
 export function readView(url: URL): View {
   const [, section, id = '', tab] = appPath.exec(url.pathname) ?? []

@@ -1,3 +1,5 @@
+import { Workbench } from './workbench.tsx'
+import { latest, type Build } from './builds.ts'
 import { TagFilter } from './tag-filter.tsx'
 import { Specs } from './specs.tsx'
 import { createRoot } from 'react-dom/client'
@@ -36,7 +38,11 @@ async function api(path = '/api', body?: unknown) {
 }
 type Edit = { initial: Product; section: string; version: string }
 function App() {
-  const [data, setData] = useState<Catalog>({ products: [], versions: [] })
+  const [data, setData] = useState<Catalog & { builds: Build[] }>({
+    products: [],
+    versions: [],
+    builds: [],
+  })
   const [view, setView] = useState(() => readView(new URL(location.href)))
   const { id, tab, category, query, tags } = view
   const [edit, editor] = useState<Edit>()
@@ -58,7 +64,7 @@ function App() {
   const active = products.filter((p) => !p.archived)
   const p = products.find((item) => item.id === id)
   const route = p ? (p.archived ? 'Archive' : 'Catalog') : view.route
-  const version = p?.versions.includes(view.version) ? view.version : (p?.versions[0] ?? '')
+  const version = p?.versions.includes(view.version) ? view.version : p ? latest(p) : ''
   const home = route === 'Dashboard'
   const groups = [...new Set(active.map((x) => x.category.split(' / ')[0]))].sort()
   const list = products.filter(
@@ -100,7 +106,7 @@ function App() {
   function show(item: Product, add = false, r = '', next: Tab = 'Overview', clear = false) {
     visit({
       id: item.id,
-      version: r || item.versions[0],
+      version: r || latest(item),
       tab: next,
       route: item.archived ? 'Archive' : 'Catalog',
       tags: clear || item.archived ? [] : tags,
@@ -224,7 +230,7 @@ function App() {
               className={route === t ? 'current' : ''}
               onClick={() => navigate(t)}
             >
-              <Icon name={['home', 'catalog', 'archive'][i]} />
+              <Icon name={['home', 'catalog', 'layers', 'archive'][i]} />
               <span>{t}</span>
             </button>
           ))}
@@ -282,7 +288,7 @@ function App() {
               value={query}
               onChange={(e) =>
                 navigate(
-                  home ? 'Catalog' : route,
+                  home || route === 'Workbench' ? 'Catalog' : route,
                   category,
                   e.target.value,
                   !home && !id && !!query,
@@ -294,7 +300,7 @@ function App() {
         </div>
         <article>
           {error && <p role="alert">{error}</p>}
-          {!p && (
+          {!p && route !== 'Workbench' && (
             <header>
               <div>
                 <h1>{route}</h1>
@@ -461,6 +467,15 @@ function App() {
                 </>
               )}
             </>
+          ) : route === 'Workbench' ? (
+            <Workbench
+              products={products}
+              builds={data.builds}
+              save={async (draft, remove) => {
+                await api(remove ? '/delete-build' : '/build', draft)
+                await refresh()
+              }}
+            />
           ) : home ? (
             <>
               <div className="metrics">

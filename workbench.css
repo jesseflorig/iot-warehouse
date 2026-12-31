@@ -1,0 +1,85 @@
+.bench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-bottom: 30px;
+}
+.bench section {
+  padding: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+}
+.bench header > :first-child,
+.build-row > div {
+  margin-right: auto;
+  min-width: 0;
+}
+.bench small,
+.wiring dt {
+  color: var(--dim);
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.bench h2 {
+  margin-bottom: 8px;
+}
+.baseline h2 {
+  margin-top: 6px;
+  font-size: 22px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.pair .picture {
+  border-radius: 8px;
+  margin-bottom: 10px;
+  aspect-ratio: 1.35;
+}
+.wiring dl {
+  margin: 16px 0;
+}
+.wiring dd {
+  margin: 2px 0 12px;
+}
+.build-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.build-row label {
+  min-width: 0;
+  flex: 1 1 95px;
+}
+section.build-row {
+  margin-top: 12px;
+}
+.build-part {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.bench [role='alert'] {
+  margin: 12px 0;
+  color: #fdb58d;
+}
+@media (max-width: 960px) {
+  .bench-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .bench section {
+    padding: 14px;
+  }
+  .bench header h1 {
+    width: 100%;
+  }
+  .pair strong {
+    font-size: 12px;
+  }
+}

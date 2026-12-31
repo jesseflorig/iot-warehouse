@@ -32,6 +32,14 @@ Try finding a light sensor in the starter catalog.
 3. Open **Ambient Light Sensor** and expand the I²C address on **Overview**. The row shows the source and review status.
 4. Select **Catalog** in the breadcrumb to return to the filtered results. The URL keeps your filters, selected component, hardware version and tab across refreshes.
 
+## Plan a build
+
+Open **Workbench** and choose **Use template** for the Feather RP2040 and PoE-FeatherWing, or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
+
+The v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
+
+The factory wiring assumes a closed SJCS jumper and open SJIRQ jumper with polling. The editor reserves GP10 for the Wing and checks duplicate manual GPIO assignments. Other revisions, electrical limits and general bus compatibility require manual review. Deleting a build keeps its catalog components.
+
 ## Add a component
 
 Choose **Add component** and enter a name and category. Use **Unclassified** if you’re still identifying the part. Enter the manufacturer and part number separately so both remain searchable. Use **Save & add another** for batch entry.
