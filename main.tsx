@@ -1,0 +1,561 @@
+import { TagFilter } from './tag-filter.tsx'
+import { Specs } from './specs.tsx'
+import { createRoot } from 'react-dom/client'
+import { useEffect, useState } from 'react'
+import { Art, Icon } from './art.tsx'
+import { Editor } from './editor.tsx'
+import { href, pages, readView, tabs, type Page, type Tab, type View } from './routes.ts'
+import {
+  blank,
+  cardCategory,
+  detailCategory,
+  visible,
+  imageExt,
+  matchesTags,
+  groupedTags,
+  tagCount,
+  tagGroup,
+} from './model.ts'
+import type { Catalog, Product, Attachment } from './model.ts'
+import './style.css'
+
+async function api(path = '/api', body?: unknown) {
+  const res = await fetch(
+    path,
+    body
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-warehouse': '1' },
+          body: JSON.stringify(body),
+        }
+      : {},
+  )
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error)
+  return data
+}
+type Edit = { initial: Product; section: string; version: string }
+function App() {
+  const [data, setData] = useState<Catalog>({ products: [], versions: [] })
+  const [view, setView] = useState(() => readView(new URL(location.href)))
+  const { id, tab, category, query, tags } = view
+  const [edit, editor] = useState<Edit>()
+  const [error, fail] = useState('')
+  const [collapsed, toggle] = useState(() => localStorage.getItem('sidebar') === 'collapsed')
+  async function refresh() {
+    setData(await api())
+    fail('')
+  }
+  useEffect(() => {
+    refresh().catch((e) => fail(e.message))
+    function restore() {
+      setView(readView(new URL(location.href)))
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+  const { products, versions } = data
+  const active = products.filter((p) => !p.archived)
+  const p = products.find((item) => item.id === id)
+  const route = p ? (p.archived ? 'Archive' : 'Catalog') : view.route
+  const version = p?.versions.includes(view.version) ? view.version : (p?.versions[0] ?? '')
+  const home = route === 'Dashboard'
+  const groups = [...new Set(active.map((x) => x.category.split(' / ')[0]))].sort()
+  const list = products.filter(
+    (item) =>
+      item.archived === (route === 'Archive') &&
+      (!tags.length || matchesTags(item, tags)) &&
+      (!category || item.category === category || item.category.startsWith(category + ' / ')) &&
+      [
+        item.name,
+        item.model,
+        item.maker,
+        item.tags,
+        item.description,
+        item.category,
+        ...item.versions,
+        ...item.attachments.map((a) => a.title),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  )
+  function visit(next: View, replace = false) {
+    const url = href(next)
+    if (url === location.pathname + location.search) return
+    if (replace) history.replaceState(null, '', url)
+    else history.pushState(null, '', url)
+    setView(next)
+  }
+  function navigate(to: Page, c = '', q = '', replace = false, filters: string[] = []) {
+    visit(
+      { route: to, tags: filters, category: c, query: q, id: '', version: '', tab: 'Overview' },
+      replace,
+    )
+    window.scrollTo(0, 0)
+  }
+  function choose(next: Tab) {
+    visit({ ...view, route, tab: next })
+  }
+  function show(item: Product, add = false, r = '', next: Tab = 'Overview', clear = false) {
+    visit({
+      id: item.id,
+      version: r || item.versions[0],
+      tab: next,
+      route: item.archived ? 'Archive' : 'Catalog',
+      tags: clear || item.archived ? [] : tags,
+      category: clear ? '' : category,
+      query: clear ? '' : query,
+    })
+    editor(add ? { initial: item, section: 'Version', version: '' } : undefined)
+    window.scrollTo(0, 0)
+  }
+  function editSection(section: string) {
+    if (p) editor({ initial: p, section, version })
+  }
+  function create() {
+    editor({ initial: blank(), section: 'New', version: '' })
+  }
+  async function commit(draft: Product, again: boolean) {
+    const item: Product = await api('/save', draft)
+    await refresh()
+    if (again) create()
+    else if (!draft.id) show(item, false, '', 'Overview', true)
+    else {
+      editor(undefined)
+      if (edit?.section === 'Version') visit({ ...view, version: item.versions.at(-1)! })
+    }
+  }
+  async function status(action: string) {
+    if (
+      !p ||
+      (action === 'delete' &&
+        !confirm('Permanently delete ' + p.name + ' and its attachment references?'))
+    )
+      return
+    try {
+      await api('/status', { id: p.id, stamp: p.stamp, action })
+      await refresh()
+      navigate(route, category, query, true, tags)
+    } catch (e) {
+      fail((e as Error).message)
+    }
+  }
+  function image(a: Attachment) {
+    return versions.some((v) => v.hash === a.pin && imageExt.includes(v.ext))
+  }
+  function cover(item: Product, r = '') {
+    const photos = (r ? visible(item, r) : item.attachments).filter(image)
+    const main = photos.find((a) => a.cover) || photos[0]
+    return (
+      <div className="picture">
+        {main ? <img alt={main.title} src={'/image/' + main.pin} /> : <Art id={item.id} />}
+      </div>
+    )
+  }
+  function gallery(items: Product[]) {
+    return (
+      <div className="gallery">
+        {items.map((item) => (
+          <button className="card" key={item.id} onClick={() => show(item)}>
+            {cover(item)}
+            <div className="info">
+              <small>{cardCategory(item.category)}</small>
+              <strong>{item.name}</strong>
+              <span>{item.maker || 'Unspecified maker'}</span>
+            </div>
+          </button>
+        ))}
+        {!items.length && <p>No components here yet.</p>}
+      </div>
+    )
+  }
+  function crumb(label: string, next: View) {
+    return (
+      <a
+        href={href(next)}
+        title={label}
+        onClick={(event) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.button !== 0
+          )
+            return
+          event.preventDefault()
+          visit(next)
+          window.scrollTo(0, 0)
+        }}
+      >
+        {label}
+      </a>
+    )
+  }
+  const dashboardTags = home ? groupedTags(active) : []
+  const docs = active.flatMap((x) => x.attachments)
+  const stats: [string, string, number][] = [
+    ['chip', 'Components', active.length],
+    ['layers', 'Versions', active.reduce((n, x) => n + x.versions.length, 0)],
+    ['file', 'Attachments', docs.length],
+    ['tag', 'Tags', tagCount(active)],
+  ]
+  const attachments = p ? visible(p, version) : []
+  return (
+    <div className={'shell ' + (collapsed ? 'mini' : '')}>
+      <aside>
+        <button
+          className="brand"
+          aria-label="Toggle sidebar"
+          onClick={() => {
+            localStorage.setItem('sidebar', collapsed ? 'expanded' : 'collapsed')
+            toggle(!collapsed)
+          }}
+        >
+          <img src="/warehouse.svg" alt="" width="48" height="48" />
+          <span>IOT Warehouse</span>
+        </button>
+        <nav>
+          {pages.map((t, i) => (
+            <button
+              title={t}
+              key={t}
+              className={route === t ? 'current' : ''}
+              onClick={() => navigate(t)}
+            >
+              <Icon name={['home', 'catalog', 'archive'][i]} />
+              <span>{t}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="local">
+          <Icon name="server" />
+          <span>
+            Local workspace<small>{error ? 'Check connection' : 'On this Mac'}</small>
+          </span>
+        </div>
+      </aside>
+      <main>
+        <div className="top">
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            {!home && (
+              <>
+                {crumb('Dashboard', {
+                  route: 'Dashboard',
+                  tags: [],
+                  category: '',
+                  query: '',
+                  id: '',
+                  version: '',
+                  tab: 'Overview',
+                })}
+                <span aria-hidden="true">/</span>
+              </>
+            )}
+            {p ? (
+              <>
+                {crumb(route, { ...view, route, id: '', version: '', tab: 'Overview' })}
+                <span aria-hidden="true">/</span>
+                {tab === 'Overview' ? (
+                  <b aria-current="page" title={p.name}>
+                    {p.name}
+                  </b>
+                ) : (
+                  <>
+                    {crumb(p.name, { ...view, route, tab: 'Overview' })}
+                    <span aria-hidden="true">/</span>
+                    <b aria-current="page">{tab}</b>
+                  </>
+                )}
+              </>
+            ) : (
+              <b aria-current="page">{route}</b>
+            )}
+          </nav>
+          <div className="search">
+            <Icon name="search" />
+            <input
+              type="search"
+              aria-label="Search components"
+              placeholder="Search components…"
+              value={query}
+              onChange={(e) =>
+                navigate(
+                  home ? 'Catalog' : route,
+                  category,
+                  e.target.value,
+                  !home && !id && !!query,
+                  tags,
+                )
+              }
+            />
+          </div>
+        </div>
+        <article>
+          {error && <p role="alert">{error}</p>}
+          {!p && (
+            <header>
+              <div>
+                <h1>{route}</h1>
+                <p>
+                  {home ? 'Your hardware collection at a glance.' : list.length + ' components'}
+                </p>
+              </div>
+              <button className="primary" onClick={create}>
+                <Icon name="plus" />
+                Add component
+              </button>
+            </header>
+          )}
+          {p ? (
+            <>
+              <header>
+                <div>
+                  <h1>{p.name}</h1>
+                  <p>
+                    {[p.maker, p.model === p.name ? '' : p.model, detailCategory(p.category)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <div className="row">
+                  {p.archived ? (
+                    <>
+                      <button onClick={() => status('restore')}>Restore</button>
+                      <button className="danger" onClick={() => status('delete')}>
+                        Delete permanently
+                      </button>
+                    </>
+                  ) : (
+                    <button onClick={() => status('archive')}>Archive</button>
+                  )}
+                </div>
+              </header>
+              <div className="row">
+                Version{' '}
+                <select
+                  aria-label="Version"
+                  value={version}
+                  onChange={(e) => visit({ ...view, route, version: e.target.value })}
+                >
+                  {p.versions.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+                {!p.archived && (
+                  <button onClick={() => editSection('Version')}>+ Add version</button>
+                )}
+              </div>
+              <div className="tabs">
+                {tabs.map((t) => (
+                  <button className={tab === t ? 'active' : ''} key={t} onClick={() => choose(t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {tab === 'Overview' ? (
+                <>
+                  <div className="overview">
+                    {cover(p, version)}
+                    <div>
+                      <header>
+                        <h2>Overview</h2>
+                        {!p.archived && (
+                          <button onClick={() => editSection('Overview')}>
+                            <Icon name="edit" />
+                            Edit
+                          </button>
+                        )}
+                      </header>
+                      <p>{p.description || 'No description yet.'}</p>
+                      <div className="row">
+                        {p.tags
+                          .split(',')
+                          .map((tag) => tag.trim())
+                          .filter(Boolean)
+                          .map((t, i) => (
+                            <code key={i} data-tag={tagGroup(t)}>
+                              {t}
+                            </code>
+                          ))}
+                      </div>
+                      <div className="row">
+                        {tabs.slice(1).map((t) => (
+                          <button key={t} className="quiet" onClick={() => choose(t)}>
+                            {attachments.filter((a) => image(a) === (t === 'Photographs')).length}{' '}
+                            {t.toLowerCase()} <Icon name="arrow" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <Specs
+                    key={p.id + version}
+                    p={p}
+                    version={version}
+                    products={products}
+                    edit={() => editSection('Specifications')}
+                    show={(item) => show(item)}
+                    open={(hash) => api('/open', { hash }).catch((e) => fail(e.message))}
+                  />
+                </>
+              ) : (
+                <>
+                  <header>
+                    <h2>{tab}</h2>
+                    {!p.archived && (
+                      <button onClick={() => editSection('Attachments')}>
+                        <Icon name="edit" />
+                        Edit attachments
+                      </button>
+                    )}
+                  </header>
+                  {!attachments.some((a) => image(a) === (tab === 'Photographs')) && (
+                    <p>No {tab.toLowerCase()} for this version.</p>
+                  )}
+                  {attachments
+                    .filter((a) => image(a) === (tab === 'Photographs'))
+                    .map((a) => {
+                      const history = versions.filter((v) => v.doc === a.doc)
+                      const index = history.findIndex((v) => v.hash === a.pin)
+                      return (
+                        <div className="file" key={a.id}>
+                          {image(a) ? (
+                            <img width="90" alt={a.title} src={'/image/' + a.pin} />
+                          ) : (
+                            <Icon name="file" />
+                          )}
+                          <div className="grow">
+                            <b>{a.title}</b>
+                            <p>{a.caption}</p>
+                            <small>
+                              {a.scope ? 'Version ' + a.scope : 'Shared'} · {a.kind}{' '}
+                              {index >= 0
+                                ? ' · v' +
+                                  (index + 1) +
+                                  ' / ' +
+                                  history.length +
+                                  ' · ' +
+                                  new Date(history[index].created).toLocaleDateString()
+                                : ''}
+                            </small>
+                          </div>
+                          {a.url && (
+                            <a href={a.url} target="_blank" rel="noreferrer">
+                              Source ↗
+                            </a>
+                          )}
+                          {a.pin && (
+                            <button
+                              onClick={() =>
+                                api('/open', { hash: a.pin }).catch((e) => fail(e.message))
+                              }
+                            >
+                              Open
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                </>
+              )}
+            </>
+          ) : home ? (
+            <>
+              <div className="metrics">
+                {stats.map(([icon, title, count]) => (
+                  <button key={title} onClick={() => navigate('Catalog')}>
+                    <span>
+                      <Icon name={icon} />
+                      {title}
+                    </span>
+                    <strong>{count}</strong>
+                  </button>
+                ))}
+              </div>
+              <header>
+                <h2>Recently updated</h2>
+                <button className="quiet" onClick={() => navigate('Catalog')}>
+                  View catalog <Icon name="arrow" />
+                </button>
+              </header>
+              {gallery(active.slice(0, 4))}
+              <div className="panels">
+                <section>
+                  <h2>Categories</h2>
+                  {groups.map((g) => (
+                    <button key={g} onClick={() => navigate('Catalog', g)}>
+                      {g}
+                      <code>{active.filter((x) => x.category.split(' / ')[0] === g).length}</code>
+                    </button>
+                  ))}
+                </section>
+                <section className="dashboard-tags">
+                  <h2>Tags</h2>
+                  {!dashboardTags.length && <p>No tags yet.</p>}
+                  {dashboardTags.map(({ group, entries }) => (
+                    <div className="tag-group" key={group}>
+                      <h3>
+                        {group} <span>{entries.length}</span>
+                      </h3>
+                      <div className="row">
+                        {entries.map(({ name, count }) => (
+                          <button
+                            key={name}
+                            onClick={() => navigate('Catalog', '', '', false, [name])}
+                          >
+                            <code data-tag={group}>
+                              {name} <b>{count}</b>
+                            </code>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="row filters">
+                <select
+                  aria-label="Category filter"
+                  value={category}
+                  onChange={(e) => navigate(route, e.target.value, query, false, tags)}
+                >
+                  <option value="">All categories</option>
+                  {[...new Set([...groups, ...products.map((x) => x.category)])].sort().map((g) => (
+                    <option key={g}>{g}</option>
+                  ))}
+                </select>
+                {route === 'Catalog' && (
+                  <TagFilter
+                    items={list}
+                    selected={tags}
+                    change={(next) => navigate(route, category, query, false, next)}
+                  />
+                )}
+                {(category || query || tags.length > 0) && (
+                  <button onClick={() => navigate(route)}>Clear filters</button>
+                )}
+              </div>
+              {gallery(list)}
+            </>
+          )}
+        </article>
+      </main>
+      {edit && (
+        <Editor
+          key={edit.section + edit.initial.id + products[0]?.stamp}
+          {...data}
+          {...edit}
+          close={() => editor(undefined)}
+          commit={commit}
+          show={show}
+        />
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

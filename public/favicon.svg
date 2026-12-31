@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 128 128"
+     fill="none"
+     stroke="#FFFFFF"
+     stroke-linecap="round"
+     stroke-linejoin="round">
+
+  <rect width="128" height="128" rx="28" fill="#151517" stroke="none"/>
+  <g transform="translate(64 64) scale(1.18) translate(-64 -61)">
+    <!-- Wi-Fi signal -->
+    <g stroke-width="6">
+      <path d="M42 30 A32 32 0 0 1 86 30"/>
+      <path d="M49 37 A22 22 0 0 1 79 37"/>
+      <path d="M56 44 A12 12 0 0 1 72 44"/>
+    </g>
+
+    <!-- Isometric cube -->
+    <g stroke-width="5">
+      <path d="M64 50 L87 63 V89 L64 102 L41 89 V63 Z"/>
+      <path d="M41 63 L64 76 L87 63 M64 76 V102"/>
+    </g>
+  </g>
+</svg>

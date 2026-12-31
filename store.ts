@@ -1,0 +1,217 @@
+import { validateSheets } from './validate-technical.ts'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { seed } from './seed.ts'
+import { download, extension, link, requireValue as check } from './files.ts'
+import { blank, attachment } from './model.ts'
+import type { Product, Version, Catalog, Attachment } from './model.ts'
+
+function str(s: unknown) {
+  check(typeof s === 'string' && s.length <= 10000)
+  return s.trim()
+}
+function required(s: unknown) {
+  const v = str(s)
+  check(v, 'Complete the required fields')
+  return v
+}
+export function warehouse(root: string, fetchFile = download) {
+  for (const dir of ['documents', 'images', 'exports'])
+    mkdirSync(join(root, dir), { recursive: true })
+  const db = new DatabaseSync(join(root, 'warehouse.sqlite'))
+  function transaction(fn: () => void) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      fn()
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+  }
+  transaction(() => {
+    const version = db.prepare('PRAGMA user_version').get()!.user_version
+    if (version === 3 || version === 2) return
+    if (version === 1) {
+      const update = db.prepare('UPDATE products SET body=? WHERE id=?')
+      for (const row of db.prepare('SELECT id, body FROM products').all()) {
+        const { revisions, ...product } = JSON.parse(String(row.body)) as Omit<
+          Product,
+          'versions'
+        > & {
+          revisions: string[]
+        }
+        // Never merge the old placeholder with a user-defined version named "1".
+        const replaceDefault = revisions[0] === 'Unknown' && !revisions.includes('1')
+        const versions = revisions.map((v) => (replaceDefault && v === 'Unknown' ? '1' : v))
+        if (replaceDefault) {
+          for (const file of product.attachments) {
+            if (file.scope === 'Unknown') file.scope = '1'
+          }
+        }
+        update.run(JSON.stringify({ ...product, versions }), row.id)
+      }
+      db.exec('PRAGMA user_version=2')
+      return
+    }
+    check(version === 0, 'Unsupported workspace version')
+    db.exec(`CREATE TABLE products(id TEXT PRIMARY KEY, body TEXT NOT NULL);
+      CREATE TABLE versions(doc TEXT,hash TEXT,ext TEXT,url TEXT,created INTEGER,PRIMARY KEY(doc,hash));
+      PRAGMA user_version=2`)
+    for (const item of seed())
+      db.prepare('INSERT INTO products VALUES (?,?)').run(item.id, JSON.stringify(item))
+  })
+  transaction(() => {
+    if (db.prepare('PRAGMA user_version').get()!.user_version === 3) return
+    const products = catalog().products
+    const defaults = seed()
+    for (const p of products) {
+      const base = defaults.find((x) => x.id === p.id)
+      if (!base?.technical || p.technical || !p.versions.includes('1') || base.name !== p.name)
+        continue
+      const ids = new Map<string, string>()
+      for (const ref of base.attachments) {
+        const existing = p.attachments.find(
+          (a) => a.url === ref.url && (!a.scope || a.scope === '1'),
+        )
+        if (existing) ids.set(ref.id, existing.id)
+        else if (
+          ['Arduino-Pico pin definitions', 'Silicognition product details'].includes(ref.title)
+        ) {
+          p.attachments.push(ref)
+          ids.set(ref.id, ref.id)
+        }
+      }
+      p.technical = base.technical.map((s) => ({
+        ...s,
+        specs: s.specs
+          .filter(
+            (r) => ids.has(r.source!) && (!r.target || products.some((x) => x.id === r.target)),
+          )
+          .map((r) => ({ ...r, source: ids.get(r.source!) })),
+      }))
+      validateSheets(p.technical, p, products)
+      p.stamp++
+      db.prepare('UPDATE products SET body=? WHERE id=?').run(JSON.stringify(p), p.id)
+    }
+    db.exec('PRAGMA user_version=3')
+  })
+  function catalog(): Catalog {
+    const products: Product[] = db
+      .prepare('SELECT body FROM products')
+      .all()
+      .map((r) => JSON.parse(String(r.body)))
+    const versions = db
+      .prepare('SELECT * FROM versions ORDER BY rowid')
+      .all() as unknown as Version[]
+    return { products: products.sort((a, b) => b.stamp - a.stamp), versions }
+  }
+  function path(v: Version) {
+    check(/^[a-f0-9]{64}$/.test(v.hash) && ['pdf', 'png', 'jpg', 'webp'].includes(v.ext))
+    return join(root, v.ext === 'pdf' ? 'documents' : 'images', v.hash + '.' + v.ext)
+  }
+  function current(id: string, stamp: number) {
+    const p = catalog().products.find((x) => x.id === id)
+    check(p && p.stamp === stamp, 'Record changed. Reload before editing.')
+    return p
+  }
+  async function save(input: Product) {
+    const old = input.id ? current(input.id, input.stamp) : blank()
+    check(
+      Array.isArray(input.versions) && input.versions.length && Array.isArray(input.attachments),
+    )
+    const p: Product = {
+      ...blank(),
+      id: old.id || randomUUID(),
+      name: required(input.name),
+      category: required(input.category),
+      maker: str(input.maker),
+      tags: str(input.tags),
+      model: str(input.model),
+      description: str(input.description),
+      versions: [...new Set(input.versions.map(required))],
+      archived: old.archived,
+      stamp: Math.max(Date.now(), old.stamp + 1),
+    }
+    check(
+      old.versions.every((r) => p.versions.includes(r)) || !old.id,
+      'Cannot remove existing versions',
+    )
+    const { versions, products } = catalog()
+    const pending: { v: Version; data: Buffer }[] = []
+    for (const item of input.attachments) {
+      const prior = old.attachments.find((f) => f.id === item.id)
+      const a: Attachment = {
+        ...attachment(str(item.scope), str(item.url), required(item.title)),
+        id: required(item.id),
+        caption: str(item.caption),
+        kind: required(item.kind),
+        cover: item.cover === true,
+        doc: prior?.doc || '',
+        pin: str(item.pin),
+      }
+      check(!p.attachments.some((f) => f.id === a.id))
+      check(!a.scope || p.versions.includes(a.scope))
+      if (a.url) link(a.url)
+      if (item.linkTo && !prior) a.doc = required(item.linkTo)
+      if (item.data || item.download) {
+        const data = item.download ? await fetchFile(a.url) : Buffer.from(item.data!, 'base64')
+        const ext = extension(data)
+        a.pin = createHash('sha256').update(data).digest('hex')
+        a.doc ||= versions.find((v) => v.hash === a.pin)?.doc || randomUUID()
+        const v = { doc: a.doc, hash: a.pin, ext, url: a.url, created: Date.now() }
+        pending.push({ v, data })
+        versions.push(v)
+      }
+      check(
+        a.doc ? versions.some((v) => v.doc === a.doc && v.hash === a.pin) : a.url && !a.pin,
+        'Choose a file or URL',
+      )
+      p.attachments.push(a)
+    }
+    p.technical = validateSheets(input.technical ?? old.technical ?? [], p, products, old)
+    transaction(() => {
+      if (old.id) current(old.id, old.stamp)
+      for (const { v, data } of pending) {
+        if (!existsSync(path(v))) writeFileSync(path(v), data, { flag: 'wx', mode: 0o600 })
+        db.prepare('INSERT OR IGNORE INTO versions VALUES (?,?,?,?,?)').run(
+          v.doc,
+          v.hash,
+          v.ext,
+          v.url,
+          v.created,
+        )
+      }
+      db.prepare('INSERT OR REPLACE INTO products VALUES (?,?)').run(p.id, JSON.stringify(p))
+    })
+    return p
+  }
+  function remove(id: string, stamp: number, action: string) {
+    transaction(() => {
+      const p = current(id, stamp)
+      if (action === 'delete') {
+        check(p.archived, 'Archive before deleting')
+        check(
+          !catalog().products.some((x) =>
+            x.technical?.some((s) => s.specs.some((r) => r.target === id)),
+          ),
+          'Unlink this component from technical dependencies before deleting',
+        )
+        db.prepare('DELETE FROM products WHERE id=?').run(id)
+      } else {
+        check(action === 'archive' || action === 'restore')
+        p.archived = action === 'archive'
+        p.stamp = Math.max(Date.now(), stamp + 1)
+        db.prepare('UPDATE products SET body=? WHERE id=?').run(JSON.stringify(p), id)
+      }
+    })
+  }
+  function file(hash: string) {
+    const v = catalog().versions.find((x) => x.hash === hash)
+    check(v, 'Missing attachment')
+    return { path: path(v), ext: v.ext }
+  }
+  return { catalog, save, remove, file, close: () => db.close() }
+}

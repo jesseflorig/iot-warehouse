@@ -1,0 +1,89 @@
+.specs {
+  margin: 32px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.specs header {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.spec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.spec-panel {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 16px 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.spec-panel h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.spec-panel .spec-row {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.spec-row summary {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 16px;
+  gap: 10px;
+  padding: 11px 0;
+  color: var(--dim);
+  font-weight: 400;
+  font-size: 13px;
+}
+.spec-row summary:hover,
+.spec-row[open] summary {
+  color: white;
+}
+.spec-row strong {
+  color: #eee;
+  font-weight: 500;
+  text-align: right;
+}
+.spec-row small {
+  display: block;
+  font-weight: 400;
+  color: var(--dim);
+}
+.spec-row .checked {
+  color: #86d6b5;
+}
+.evidence {
+  display: flex;
+  align-items: start;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 12px;
+  font-size: 13px;
+}
+.evidence a {
+  color: #abcafd;
+}
+.spec-panel.notes {
+  margin-top: 16px;
+  white-space: pre-wrap;
+}
+.spec-edit summary {
+  overflow-wrap: anywhere;
+}
+.spec-editor label,
+.spec-editor select,
+.spec-editor input {
+  min-width: 0;
+  max-width: 100%;
+}
+.spec-editor .row {
+  justify-content: space-between;
+}

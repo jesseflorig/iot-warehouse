@@ -1,0 +1,30 @@
+{
+  "name": "iot-warehouse",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.13"
+  },
+  "scripts": {
+    "start": "vite build && node server.ts",
+    "check": "tsc && vite build && npm test",
+    "test": "node --test tests/*.ts"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "overrides": {
+    "jiti": "2.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@tailwindcss/vite": "4.2.2",
+    "tailwindcss": "4.2.2",
+    "typescript": "6.0.3",
+    "vite": "8.0.14"
+  }
+}
