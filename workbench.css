@@ -56,6 +56,27 @@
   min-width: 0;
   flex: 1 1 95px;
 }
+@media (forced-colors: none) {
+  .bench label:has(> select) {
+    position: relative;
+  }
+  .bench select {
+    appearance: none;
+    padding-right: 36px;
+  }
+  .bench label:has(> select)::after {
+    content: '';
+    position: absolute;
+    right: 15px;
+    bottom: 16px;
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+}
 section.build-row {
   margin-top: 12px;
 }
