@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appPath, href, readView, type View } from '../routes.ts'
+import { appPath, href, readView, type View } from '../src/shared/routes.ts'
 
 const parse = (path: string) => readView(new URL(path, 'http://127.0.0.1'))
 

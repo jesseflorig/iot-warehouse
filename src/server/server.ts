@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { bytes, requireValue as check } from './files.ts'
 import { warehouse } from './store.ts'
-import { appPath } from './routes.ts'
+import { appPath } from '../shared/routes.ts'
 
 const mime: Record<string, string> = {
   js: 'text/javascript',

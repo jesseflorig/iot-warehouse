@@ -1,12 +1,12 @@
-import { Workbench } from './workbench.tsx'
-import { latest, type Build } from './builds.ts'
-import { TagFilter } from './tag-filter.tsx'
-import { Specs } from './specs.tsx'
+import { Workbench } from './workbench/workbench.tsx'
+import { latest, type Build } from '../shared/builds.ts'
+import { TagFilter } from './catalog/tag-filter.tsx'
+import { Specs } from './catalog/specs.tsx'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
-import { Art, Icon } from './art.tsx'
-import { Editor } from './editor.tsx'
-import { href, pages, readView, tabs, type Page, type Tab, type View } from './routes.ts'
+import { Art, Icon } from './art/art.tsx'
+import { Editor } from './catalog/editor.tsx'
+import { href, pages, readView, tabs, type Page, type Tab, type View } from '../shared/routes.ts'
 import {
   blank,
   cardCategory,
@@ -17,8 +17,8 @@ import {
   groupedTags,
   tagCount,
   tagGroup,
-} from './model.ts'
-import type { Catalog, Product, Attachment } from './model.ts'
+} from '../shared/model.ts'
+import type { Catalog, Product, Attachment } from '../shared/model.ts'
 import './style.css'
 
 async function api(path = '/api', body?: unknown) {

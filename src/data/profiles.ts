@@ -1,5 +1,5 @@
-import { attachment, type Product } from './model.ts'
-import type { Spec, Key } from './technical.ts'
+import { attachment, type Product } from '../shared/model.ts'
+import type { Spec, Key } from '../shared/technical.ts'
 
 const reviewed = '2026-12-31'
 export function populate(p: Product, legacyV3 = false) {

@@ -1,15 +1,15 @@
-import { pinConflict, type Build } from './builds.ts'
+import { pinConflict, type Build } from '../shared/builds.ts'
 import { validateSheets } from './validate-technical.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { populate } from './profiles.ts'
-import { seed } from './seed.ts'
+import { populate } from '../data/profiles.ts'
+import { seed } from '../data/seed.ts'
 import { download, extension, link, requireValue as check } from './files.ts'
-import { blank, attachment } from './model.ts'
-import type { Product, Version, Catalog, Attachment } from './model.ts'
+import { blank, attachment } from '../shared/model.ts'
+import type { Product, Version, Catalog, Attachment } from '../shared/model.ts'
 
 function str(s: unknown) {
   check(typeof s === 'string' && s.length <= 10000)

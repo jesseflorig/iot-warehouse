@@ -1,8 +1,8 @@
 import { SpecEditor } from './specs.tsx'
 import { useEffect, useRef, useState } from 'react'
-import { attachment, categories, imageTypes, maxFile, similar } from './model.ts'
-import type { Attachment, Catalog, Product } from './model.ts'
-import { Icon } from './art.tsx'
+import { attachment, categories, imageTypes, maxFile, similar } from '../../shared/model.ts'
+import type { Attachment, Catalog, Product } from '../../shared/model.ts'
+import { Icon } from '../art/art.tsx'
 
 type Props = Catalog & {
   initial: Product

@@ -1,6 +1,6 @@
 import { requireValue as check } from './files.ts'
-import { fields, field, numeric, type Sheet } from './technical.ts'
-import type { Product } from './model.ts'
+import { fields, field, numeric, type Sheet } from '../shared/technical.ts'
+import type { Product } from '../shared/model.ts'
 
 export function validateSheets(sheets: Sheet[], p: Product, products: Product[], old?: Product) {
   check(Array.isArray(sheets) && sheets.length <= p.versions.length)

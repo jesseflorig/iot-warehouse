@@ -1,7 +1,7 @@
 import { get } from 'node:https'
 import { lookup } from 'node:dns'
 import { isIP } from 'node:net'
-import { maxFile } from './model.ts'
+import { maxFile } from '../shared/model.ts'
 import type { IncomingMessage } from 'node:http'
 
 export function requireValue(value: unknown, message = 'Invalid request'): asserts value {

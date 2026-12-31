@@ -104,13 +104,22 @@ Open [the demo workspace](http://127.0.0.1:4318). The PowerShell settings persis
 
 The interface uses React, TypeScript, Vite and Tailwind CSS. The server uses Node’s built-in HTTP and SQLite modules.
 
+### Source layout
+
+- [src/client/](src/client/) contains the React entry point, shared styles and the art, catalog and Workbench folders.
+- [src/server/](src/server/) handles HTTP requests, SQLite storage, files and validation.
+- [src/shared/](src/shared/) holds the models, routes and build rules used by both the browser and server.
+- [src/data/](src/data/) defines the starter catalog and technical profiles.
+
+### Checks
+
 ```sh
 npm run check
 ```
 
 This runs TypeScript checks, builds the production interface and runs the Node test suite. Tests use temporary workspaces. To run the optional browser workflow after building, use `node tests/browser.mjs` with an existing Playwright installation. Set `PLAYWRIGHT_PATH` to its absolute package directory if necessary. Set `CHROME_CHANNEL=chrome` to use installed Chrome.
 
-- [Starter catalog](seed.ts) and [technical profiles](profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040 and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
+- [Starter catalog](src/data/seed.ts) and [technical profiles](src/data/profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040 and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
 - [Component illustration guide](docs/component-art.md) covers SVG conventions and visual review.
 - [RP2040 Shim pin reference](docs/rp2040-shim.md) maps Feather labels to raw GPIO numbers.
 

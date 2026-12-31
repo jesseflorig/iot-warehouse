@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { warehouse } from '../store.ts'
-import { attachment, blank } from '../model.ts'
+import { warehouse } from '../src/server/store.ts'
+import { attachment, blank } from '../src/shared/model.ts'
 
 test('upgrade preserves named versions, attachment scopes and independent document history', () => {
   const root = mkdtempSync(join(tmpdir(), 'warehouse-upgrade-'))

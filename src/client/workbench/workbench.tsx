@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Art, Icon } from './art.tsx'
+import { Art, Icon } from '../art/art.tsx'
 import {
   baselineName,
   digitalPins,
@@ -10,8 +10,8 @@ import {
   stacked,
   type Build,
   type Part,
-} from './builds.ts'
-import type { Product } from './model.ts'
+} from '../../shared/builds.ts'
+import type { Product } from '../../shared/model.ts'
 import './workbench.css'
 
 type Props = {

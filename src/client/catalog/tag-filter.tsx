@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
-import { Icon } from './art.tsx'
-import { tagGroup, tagKey, uniqueTags, type Product } from './model.ts'
+import { Icon } from '../art/art.tsx'
+import { tagGroup, tagKey, uniqueTags, type Product } from '../../shared/model.ts'
 
 export function TagFilter({
   items,

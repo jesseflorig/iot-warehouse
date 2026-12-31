@@ -1,5 +1,5 @@
 import { populate } from './profiles.ts'
-import { attachment, blank, categories } from './model.ts'
+import { attachment, blank, categories } from '../shared/model.ts'
 
 // Local snapshot of iot-planner/src/data. Both boards also appear in vanlab-iot/devices.
 const parts: [string, string, string, number, string, string, string][] = [

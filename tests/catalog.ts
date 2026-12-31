@@ -4,8 +4,8 @@ import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
-import { warehouse } from '../store.ts'
-import { app } from '../server.ts'
+import { warehouse } from '../src/server/store.ts'
+import { app } from '../src/server/server.ts'
 import {
   blank,
   attachment,
@@ -18,8 +18,8 @@ import {
   groupedTags,
   tagCount,
   tagGroup,
-} from '../model.ts'
-import { publicAddress, extension } from '../files.ts'
+} from '../src/shared/model.ts'
+import { publicAddress, extension } from '../src/server/files.ts'
 test('dashboard groups count each active component once per tag', () => {
   assert.deepEqual(
     groupedTags([

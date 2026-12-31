@@ -7,7 +7,7 @@
     "node": ">=24.13"
   },
   "scripts": {
-    "start": "vite build && node server.ts",
+    "start": "vite build && node src/server/server.ts",
     "check": "tsc && vite build && npm test",
     "test": "node --test tests/*.ts"
   },

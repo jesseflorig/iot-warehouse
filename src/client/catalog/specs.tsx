@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { visible, type Product } from './model.ts'
+import { visible, type Product } from '../../shared/model.ts'
 import {
   groups,
   fields,
@@ -11,7 +11,7 @@ import {
   type Spec,
   type Key,
   type Sheet,
-} from './technical.ts'
+} from '../../shared/technical.ts'
 import './specs.css'
 
 type Props = { p: Product; version: string; products: Product[] }

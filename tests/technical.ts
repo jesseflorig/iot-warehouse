@@ -1,13 +1,13 @@
-import { populate } from '../profiles.ts'
+import { populate } from '../src/data/profiles.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { warehouse } from '../store.ts'
-import { sheet, status, formatted } from '../technical.ts'
-import { blank } from '../model.ts'
+import { warehouse } from '../src/server/store.ts'
+import { sheet, status, formatted } from '../src/shared/technical.ts'
+import { blank } from '../src/shared/model.ts'
 const temp = () => mkdtempSync(join(tmpdir(), 'tech-'))
 
 test('all starter sheets have traceable sources and survive validation', async () => {

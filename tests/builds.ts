@@ -3,8 +3,8 @@ import test from 'node:test'
 import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { warehouse } from '../store.ts'
-import { latest, newBuild, stacked } from '../builds.ts'
+import { warehouse } from '../src/server/store.ts'
+import { latest, newBuild, stacked } from '../src/shared/builds.ts'
 
 const temp = () => mkdtempSync(join(tmpdir(), 'workbench-'))
 
