@@ -81,7 +81,7 @@ try {
   await field('Component name').fill('DHT22')
   await text('Open existing')
   await field('Component name').fill('Bench sample')
-  await field('Category').fill('Sensors')
+  await page.getByRole('combobox', { name: 'Category', exact: true }).fill('Sensors')
   await field('Upload files').setInputFiles({
     name: 'sensor.png',
     mimeType: 'image/png',
@@ -133,9 +133,9 @@ try {
   await page.getByText(/The RP2040 Shim is/).waitFor()
   assert.equal(await page.getByText(/Provisional GPIO routing/i).count(), 0)
   await button('Edit specifications')
-  await field('Add specification').selectOption('Width')
+  await page.getByRole('combobox', { name: 'Add specification', exact: true }).selectOption('Width')
   await field('Value or minimum mm').fill('22')
-  await field('Technical notes').fill('Bench measurement')
+  await page.getByRole('textbox', { name: 'Technical notes', exact: true }).fill('Bench measurement')
   await button('Save')
   await text('22 mm')
   await page.reload()
