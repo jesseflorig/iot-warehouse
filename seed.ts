@@ -399,5 +399,5 @@ export function seed() {
       1049,
       1042,
     ),
-  ].map(populate)
+  ].map((p) => populate(p))
 }

@@ -1,3 +1,4 @@
+import { populate } from '../profiles.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
@@ -91,4 +92,57 @@ test('upgrade uses existing attachment IDs and never restores cleared specificat
   w = warehouse(root)
   assert.deepEqual(w.catalog().products.find((x) => x.id === p.id)!.technical, [])
   w.close()
+})
+
+test('Feather and PoE profiles separate shared buses from exclusive jumper signals', () => {
+  const w = warehouse(temp())
+  const rows = (id: string) => sheet(w.catalog().products.find((p) => p.id === id)!, '1').specs
+  const host = rows('feather')
+  const wing = rows('poe')
+  assert.deepEqual(host.find((r) => r.key === 'SPI')?.pins, ['SCK GP18', 'MOSI GP19', 'MISO GP20'])
+  assert.ok(host.some((r) => r.pins?.includes('D10 GP10') && r.pins.includes('D12 GP12')))
+  assert.deepEqual(wing.find((r) => r.key === 'SPI' && r.shared)?.pins, ['SCK', 'MOSI', 'MISO'])
+  const cs = wing.find((r) => r.pins?.includes('D10'))!
+  assert.equal(cs.shared, false)
+  assert.ok(!cs.optional)
+  assert.ok(wing.find((r) => r.pins?.includes('D12'))?.optional)
+  assert.deepEqual(wing.find((r) => r.key === 'I²C' && r.shared)?.pins, ['SDA', 'SCL'])
+  assert.equal(wing.find((r) => r.key === 'I²C address')?.value, '0x50')
+  assert.equal(wing.find((r) => r.key === 'Supply voltage')?.value, 3.3)
+  assert.equal(wing.find((r) => r.label?.includes('PoE output'))?.value, 5)
+  w.close()
+})
+
+test('v3 upgrade preserves edits, other revisions and source IDs across restarts', () => {
+  const root = temp()
+  const w = warehouse(root)
+  const parts = w.catalog().products.filter((p) => ['poe', 'feather'].includes(p.id))
+  w.close()
+  const db = new DatabaseSync(join(root, 'warehouse.sqlite'))
+  for (const p of parts) {
+    p.attachments = p.attachments.slice(0, 1)
+    p.technical = undefined
+    populate(p, true)
+    if (p.id === 'feather') p.technical![0].specs[0].value = 3.2
+    p.versions.push('B')
+    p.technical!.push({ version: 'B', notes: 'Custom', specs: [] })
+    db.prepare('UPDATE products SET body=? WHERE id=?').run(JSON.stringify(p), p.id)
+  }
+  db.exec('PRAGMA user_version=3')
+  db.close()
+  for (let i = 0; i < 2; i++) {
+    const store = warehouse(root)
+    for (const old of parts) {
+      const p = store.catalog().products.find((item) => item.id === old.id)!
+      if (p.id === 'feather') assert.deepEqual(p, old)
+      else {
+        assert.equal(p.stamp, old.stamp + 1)
+        assert.deepEqual(sheet(p, 'B'), sheet(old, 'B'))
+        assert.deepEqual(p.attachments.slice(0, 2), old.attachments)
+        assert.equal(p.attachments.length, 3)
+        assert.ok(sheet(p, '1').specs.some((r) => r.value === '0x50'))
+      }
+    }
+    store.close()
+  }
 })

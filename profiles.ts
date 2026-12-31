@@ -2,7 +2,7 @@ import { attachment, type Product } from './model.ts'
 import type { Spec, Key } from './technical.ts'
 
 const reviewed = '2026-12-31'
-export function populate(p: Product) {
+export function populate(p: Product, legacyV3 = false) {
   if (p.technical !== undefined || !p.versions.includes('1')) return p
   const specs: Spec[] = []
   let notes = ''
@@ -206,6 +206,30 @@ export function populate(p: Product) {
         shared: true,
       })
       verified('Pinouts', 'I²C', 'I²C1 · STEMMA QT', { pins: ['SDA GP2', 'SCL GP3'], shared: true })
+      if (legacyV3) break
+      verified('Digital pins', 'Pin mapping', 'Feather digital header', {
+        pins: [
+          'D4 GP6',
+          'D5 GP7',
+          'D6 GP8',
+          'D9 GP9',
+          'D10 GP10',
+          'D11 GP11',
+          'D12 GP12',
+          'D13 GP13',
+          'D24 GP24',
+          'D25 GP25',
+        ],
+      })
+      verified('Analog pins', 'Pin mapping', 'Analog header', {
+        pins: ['A0 GP26', 'A1 GP27', 'A2 GP28', 'A3 GP29'],
+      })
+      verified('Pinouts', 'UART', 'UART0', { pins: ['TX GP0', 'RX GP1'] })
+      verified('Power pins', 'Pin mapping', 'USB rail, regulated output and ground', {
+        pins: ['USB', '3V', 'GND'],
+      })
+      notes =
+        'Vanlab Feather RP2040 uses SPI0 with D10 (GP10) as W5500 chip select and polls for Ethernet events. The regulator rating is a peak limit. Available current depends on board and peripheral loads.'
       break
     case 'shim':
       verified('Features', 'Processing', 'Dual-core RP2040')
@@ -230,12 +254,48 @@ export function populate(p: Product) {
       use('https://silicognition.com/Products/poe-featherwing/', 'Silicognition product details')
       verified('Features', 'Output power', 4)
       verified('Features', 'Networking', 'Isolated Power over Ethernet')
+      if (legacyV3) {
+        verified('Pinout', 'SPI', 'W5500 Ethernet', {
+          pins: ['SCK', 'MOSI', 'MISO', 'D10 (CS)'],
+          shared: true,
+        })
+        verified('SJIRQ', 'GPIO', 'Interrupt jumper', { pins: ['D12'], optional: true })
+        add('Feather compatibility', 'Required', 'Feather-compatible host')
+        break
+      }
       verified('Pinout', 'SPI', 'W5500 Ethernet', {
-        pins: ['SCK', 'MOSI', 'MISO', 'D10 (CS)'],
+        pins: ['SCK', 'MOSI', 'MISO'],
         shared: true,
       })
-      verified('SJIRQ', 'GPIO', 'Interrupt jumper', { pins: ['D12'], optional: true })
-      add('Feather compatibility', 'Required', 'Feather-compatible host')
+      verified('SJCS', 'GPIO', 'W5500 chip select · SJCS closed by default', {
+        pins: ['D10'],
+        shared: false,
+      })
+      verified('SJIRQ', 'GPIO', 'W5500 interrupt · SJIRQ open by default', {
+        pins: ['D12'],
+        optional: true,
+        shared: false,
+      })
+      verified('Pinout', 'I²C', '24AA02E48 MAC EEPROM', {
+        pins: ['SDA', 'SCL'],
+        shared: true,
+      })
+      verified('Pinout · USB', 'Custom number', 5, {
+        label: 'Nominal PoE output to USB pin',
+        unit: 'V',
+      })
+      verified('Pinout · 3V', 'Supply voltage', 3.3)
+      verified('Pinout', 'Pin mapping', 'Power to host, logic supply from host and ground', {
+        pins: ['USB 5 V out', '3V 3.3 V in', 'GND'],
+      })
+      verified('Pinout', 'Required', 'Feather-compatible host with a 3.3 V regulator')
+      use(
+        'https://github.com/xorbit/PoE-FeatherWing-demos/blob/master/Arduino-WebClientRepeating/Arduino-WebClientRepeating.ino',
+        'Silicognition Arduino Ethernet example',
+      )
+      verified('I2C_ADDRESS', 'I²C address', '0x50')
+      notes =
+        'The MAC EEPROM occupies 0x50 even when firmware does not read it. With factory jumpers, reserve D10 for chip select and poll without using D12. The 4 W output includes the host load. Wing current draw and remaining capacity are unknown.'
       break
     case 'bh1750':
       add('p. 1', 'Sensing', 'Ambient illuminance in lux')

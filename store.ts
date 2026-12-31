@@ -3,6 +3,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { populate } from './profiles.ts'
 import { seed } from './seed.ts'
 import { download, extension, link, requireValue as check } from './files.ts'
 import { blank, attachment } from './model.ts'
@@ -64,13 +66,40 @@ export function warehouse(root: string, fetchFile = download) {
       db.prepare('INSERT INTO products VALUES (?,?)').run(item.id, JSON.stringify(item))
   })
   transaction(() => {
-    if (db.prepare('PRAGMA user_version').get()!.user_version === 3) return
-    const products = catalog().products
+    const version = db.prepare('PRAGMA user_version').get()!.user_version
+    // Profile data only: keep the v3 schema readable by earlier releases.
+    const products: Product[] =
+      version === 3
+        ? db
+            .prepare("SELECT body FROM products WHERE id IN ('feather', 'poe')")
+            .all()
+            .map((row) => JSON.parse(String(row.body)))
+        : catalog().products
     const defaults = seed()
     for (const p of products) {
       const base = defaults.find((x) => x.id === p.id)
-      if (!base?.technical || p.technical || !p.versions.includes('1') || base.name !== p.name)
-        continue
+      if (!base?.technical || !p.versions.includes('1') || base.name !== p.name) continue
+      const current = p.technical?.find((s) => s.version === '1')
+      if (version === 3 || p.technical) {
+        // Only replace an untouched starter sheet. Never restore cleared rows or reviews.
+        if (p.attachments.some((a) => a.pin && base.attachments.some((ref) => ref.url === a.url)))
+          continue
+        if (
+          !current ||
+          !['feather', 'poe'].includes(p.id) ||
+          p.model !== base.model ||
+          p.maker !== base.maker
+        )
+          continue
+        const legacy = populate({ ...base, technical: undefined }, true).technical![0]
+        for (const row of legacy.specs) {
+          const url = base.attachments.find((a) => a.id === row.source)?.url
+          row.source = p.attachments.find(
+            (a) => a.url === url && !a.pin && (!a.scope || a.scope === '1'),
+          )?.id
+        }
+        if (legacy.specs.some((r) => !r.source) || !isDeepStrictEqual(current, legacy)) continue
+      }
       const ids = new Map<string, string>()
       for (const ref of base.attachments) {
         const existing = p.attachments.find(
@@ -78,13 +107,17 @@ export function warehouse(root: string, fetchFile = download) {
         )
         if (existing) ids.set(ref.id, existing.id)
         else if (
-          ['Arduino-Pico pin definitions', 'Silicognition product details'].includes(ref.title)
+          [
+            'Arduino-Pico pin definitions',
+            'Silicognition product details',
+            'Silicognition Arduino Ethernet example',
+          ].includes(ref.title)
         ) {
           p.attachments.push(ref)
           ids.set(ref.id, ref.id)
         }
       }
-      p.technical = base.technical.map((s) => ({
+      const updated = base.technical.map((s) => ({
         ...s,
         specs: s.specs
           .filter(
@@ -92,11 +125,12 @@ export function warehouse(root: string, fetchFile = download) {
           )
           .map((r) => ({ ...r, source: ids.get(r.source!) })),
       }))
+      p.technical = p.technical?.map((s) => (s === current ? updated[0] : s)) ?? updated
       validateSheets(p.technical, p, products)
       p.stamp++
       db.prepare('UPDATE products SET body=? WHERE id=?').run(JSON.stringify(p), p.id)
     }
-    db.exec('PRAGMA user_version=3')
+    if (version !== 3) db.exec('PRAGMA user_version=3')
   })
   function catalog(): Catalog {
     const products: Product[] = db
