@@ -4,8 +4,9 @@ import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { warehouse } from '../src/server/store.ts'
-import { latest, newBuild, stacked } from '../src/shared/builds.ts'
+import { latest, newBuild } from '../src/shared/builds.ts'
 
+import { plan } from '../src/shared/connections.ts'
 const temp = () => mkdtempSync(join(tmpdir(), 'workbench-'))
 
 test('baseline copies retain pinned revisions and edits independently across restarts', async () => {
@@ -32,9 +33,13 @@ test('baseline copies retain pinned revisions and edits independently across res
   const [updated, second] = w.builds()
   assert.equal(updated.name, 'Updated')
   assert.deepEqual(updated.parts, newBuild(true).parts)
-  assert.ok(stacked(updated.parts))
+  assert.ok(
+    plan(updated.parts, w.catalog().products).resources.some(
+      (r) => r.gpio === 'GP10' && r.uses.length === 1,
+    ),
+  )
   assert.equal(second.parts[0].version, '2')
-  assert.ok(!stacked(second.parts))
+  assert.equal(plan(second.parts, w.catalog().products).resources.length, 0)
   w.deleteBuild(updated.id, updated.stamp)
   assert.deepEqual(w.builds(), [second])
   w.close()
@@ -80,5 +85,147 @@ test('build references prevent dangling revisions and permit archived builds to 
   )
   w.saveBuild({ ...saved, name: 'Retained' })
   assert.throws(() => w.remove('poe', wing().stamp, 'delete'), /saved builds/)
+  w.close()
+})
+
+test('sensor address choices share hardware lines and survive a restart', () => {
+  const root = temp()
+  let w = warehouse(root)
+  const b = newBuild(true)
+  b.name = 'Two sensors'
+  b.parts.push(
+    { id: 'bh1750', version: '1', pin: '', address: '0x23' },
+    { id: 'dht', version: '1', pin: 'GP6' },
+  )
+  const preview = () => plan(b.parts, w.catalog().products)
+  const map = preview()
+  assert.equal(map.conflict, '')
+  assert.deepEqual([...map.addresses.keys()], ['0x50', '0x23'])
+  assert.ok(
+    map.checks.some((c) => c.part === 2 && c.message.includes('0x23') && c.result === 'Unknown'),
+  )
+  for (const gpio of ['GP2', 'GP3'])
+    assert.deepEqual(
+      map.resources.find((r) => r.gpio === gpio)?.uses.map((u) => u.part),
+      [1, 2],
+    )
+  assert.equal(map.resources.find((r) => r.gpio === 'GP6')?.uses[0].part, 3)
+  b.parts.push({ ...b.parts[2] })
+  assert.throws(() => w.saveBuild(b), /0x23 already used/)
+  b.parts[4].address = '0x50'
+  assert.throws(() => w.saveBuild(b), /address listed/)
+  b.parts[4].address = '0x5C'
+  w.saveBuild(b)
+  w.close()
+  w = warehouse(root)
+  assert.deepEqual(w.builds()[0].parts, b.parts)
+  b.parts.splice(1, 1)
+  const withoutWing = preview()
+  assert.equal(withoutWing.resources.find((r) => r.gpio === 'GP10')?.uses.length, 0)
+  assert.equal(withoutWing.resources.find((r) => r.gpio === 'GP2')?.uses.length, 2)
+  assert.ok(!withoutWing.addresses.has('0x50'))
+  w.close()
+})
+
+test('a different board revision maps fixed pins through its own header and aliases', async () => {
+  const w = warehouse(temp())
+  const original = w.catalog().products.find((p) => p.id === 'feather')!
+  const second = structuredClone(original.technical![0])
+  second.version = 'B'
+  const header = second.specs.find((r) => r.pins?.includes('D10 GP10'))!
+  header.pins = ['D10 GP21', 'D12 GP12', 'D8 GP21']
+  const host = await w.save({
+    ...original,
+    versions: ['1', 'B'],
+    technical: [...original.technical!, second],
+  })
+  const b = newBuild(true)
+  b.name = 'Variant'
+  b.parts[0].version = 'B'
+  const preview = () => plan(b.parts, w.catalog().products)
+  assert.equal(preview().resources.filter((r) => r.gpio === 'GP21').length, 1)
+  assert.deepEqual(preview().digital, ['GP21', 'GP12'])
+  b.parts.push({ id: 'dht', version: '1', pin: 'GP21' })
+  assert.throws(() => w.saveBuild(b), /GP21/)
+  b.parts[2].pin = 'GP12'
+  w.saveBuild(b)
+  b.parts[1].optionalPins = ['D12']
+  assert.throws(() => w.saveBuild(b), /GP12/)
+  b.parts[1].optionalPins = ['D9']
+  assert.throws(() => w.saveBuild(b), /Optional pin/)
+  b.parts[1].optionalPins = []
+  await w.save({ ...host, technical: [] })
+  assert.equal(preview().resources.length, 0)
+  assert.throws(() => w.saveBuild(b), /Unavailable manual/)
+  w.close()
+})
+
+test('supply and signal limits are independent and require reviewed evidence', () => {
+  const w = warehouse(temp())
+  const products = w.catalog().products
+  const host = products.find((p) => p.id === 'feather')!.technical![0].specs
+  const module = products.find((p) => p.id === 'dht')!.technical![0].specs
+  const b = newBuild(true)
+  b.parts.push({ id: 'dht', version: '1', pin: 'GP6' })
+  const results = () => plan(b.parts, products).checks.filter((c) => c.part === 2)
+  assert.ok(results().some((c) => c.result === 'Unknown' && c.message.includes('Signal')))
+  host.push({ ...host[0], key: 'Maximum input voltage', value: 3.3 })
+  module.push({ ...module[0], key: 'Maximum output voltage', value: 5, upper: undefined })
+  assert.ok(results().some((c) => c.result === 'Pass' && c.message.includes('Supply')))
+  assert.ok(results().some((c) => c.result === 'Conflict' && c.message.includes('Signal')))
+  delete module.at(-1)!.reviewed
+  assert.ok(results().some((c) => c.result === 'Unknown' && c.message.includes('Signal')))
+  module[0].value = 5
+  assert.ok(results().some((c) => c.result === 'Conflict' && c.message.includes('Supply')))
+  b.parts[2].externalSupply = true
+  assert.ok(results().some((c) => c.result === 'Unknown' && c.message.includes('External supply')))
+  w.close()
+})
+
+test('ambiguous signals and unreviewed address text stay unknown', () => {
+  const w = warehouse(temp())
+  const products = w.catalog().products
+  const parts = newBuild(true).parts
+  const wing = products.find((p) => p.id === 'poe')!.technical![0].specs
+  const board = products.find((p) => p.id === 'feather')!.technical![0].specs
+  wing.find((r) => r.key === 'I²C address')!.value = '0x50–0x57'
+  board.find((r) => r.key === 'Pin mapping' && r.pins?.includes('D10 GP10'))!.pins!.push('D10 GP11')
+  const result = plan(parts, products)
+  assert.equal(result.addresses.size, 0)
+  assert.ok(
+    result.checks.some((c) => c.result === 'Unknown' && c.message.includes('address missing')),
+  )
+  assert.ok(result.checks.some((c) => c.result === 'Unknown' && c.message.includes('D10')))
+  assert.ok(!result.free.includes('GP10'))
+  w.close()
+})
+
+test('resource checks follow the catalog even when product IDs change', () => {
+  const w = warehouse(temp())
+  const products = w.catalog().products
+  const b = newBuild(true)
+  for (const part of b.parts) {
+    const p = products.find((p) => p.id === part.id)!
+    p.id = part.id = 'replacement-' + p.id
+  }
+  b.parts.push({ id: 'dht', version: '1', pin: 'GP10' })
+  const layout = plan(b.parts, products)
+  assert.match(layout.conflict, /GP10/)
+  assert.equal(layout.addresses.get('0x50'), 1)
+  assert.equal(layout.free[0], 'GP6')
+  w.close()
+})
+
+test('UART crosses TX and RX and remains exclusive even if marked shared', () => {
+  const w = warehouse(temp())
+  const products = w.catalog().products
+  const sensor = products.find((p) => p.id === 'dht')!
+  sensor.technical![0].specs = [{ key: 'UART', value: 'Serial', pins: ['TX', 'RX'], shared: true }]
+  const parts = newBuild(true).parts
+  parts.push({ id: sensor.id, version: '1', pin: '' })
+  const layout = plan(parts, products)
+  assert.equal(layout.resources.find((r) => r.gpio === 'GP1')?.uses[0].role, 'TX')
+  assert.equal(layout.resources.find((r) => r.gpio === 'GP0')?.uses[0].role, 'RX')
+  assert.match(plan([...parts, parts[2]], products).conflict, /GP1/)
   w.close()
 })

@@ -1,16 +1,8 @@
 import { useState } from 'react'
 import { Art, Icon } from '../art/art.tsx'
-import {
-  baselineName,
-  digitalPins,
-  hasPart,
-  latest,
-  newBuild,
-  pinConflict,
-  stacked,
-  type Build,
-  type Part,
-} from '../../shared/builds.ts'
+import { baselineName, latest, newBuild, type Build, type Part } from '../../shared/builds.ts'
+import { plan, connections } from '../../shared/connections.ts'
+import { Wiring } from './wiring.tsx'
 import type { Product } from '../../shared/model.ts'
 import './workbench.css'
 
@@ -18,31 +10,6 @@ type Props = {
   products: Product[]
   builds: Build[]
   save: (draft: Build, remove: boolean) => Promise<void>
-}
-
-function Wiring() {
-  return (
-    <section className="wiring">
-      <h2>Factory wiring</h2>
-      <p>Polling mode · SJCS closed · SJIRQ open</p>
-      <dl>
-        <dt>Shared SPI0</dt>
-        <dd>SCK GP18 · MOSI GP19 · MISO GP20</dd>
-        <dt>Ethernet select</dt>
-        <dd>D10 / GP10 reserved</dd>
-        <dt>Interrupt</dt>
-        <dd>D12 / GP12 unused by the Wing</dd>
-        <dt>MAC EEPROM</dt>
-        <dd>I²C1 · SDA GP2 · SCL GP3 · 0x50</dd>
-        <dt>Power</dt>
-        <dd>PoE supplies 5 V to USB · Feather returns 3.3 V to the Wing</dd>
-      </dl>
-      <p>
-        Spare current and signal limits are unknown. Additional components require manual
-        compatibility checks.
-      </p>
-    </section>
-  )
 }
 
 export function Workbench({ products, builds, save }: Props) {
@@ -126,7 +93,7 @@ export function Workbench({ products, builds, save }: Props) {
               </p>
             )}
           </section>
-          <Wiring />
+          {!missing.length && <Wiring preview layout={plan(template.parts, products)} />}
         </div>
         <h2>Saved builds ({builds.length})</h2>
         {!builds.length && <p>Use the template or start a blank build to save your first plan.</p>}
@@ -155,18 +122,15 @@ export function Workbench({ products, builds, save }: Props) {
       </div>
     )
   const parts = draft.parts
-  const host = hasPart(parts, 'feather')
-  const conflict = pinConflict(parts)
+  const layout = plan(parts, products)
+  const { host, digital, conflict } = layout
   function replace(next: Part[]) {
-    if (
-      !hasPart(next, 'feather') &&
-      next.some((p) => p.pin) &&
-      !confirm('Changing the Feather host clears manual GPIO assignments. Continue?')
-    )
-      return
+    const nextPins = plan(next, products).digital
+    const clear = next.some((part) => part.pin && !nextPins.includes(part.pin))
+    if (clear && !confirm('This change clears unavailable GPIO assignments. Continue?')) return
     edit({
       ...draft!,
-      parts: hasPart(next, 'feather') ? next : next.map((p) => ({ ...p, pin: '' })),
+      parts: next.map((p) => (p.pin && !nextPins.includes(p.pin) ? { ...p, pin: '' } : p)),
     })
     fail('')
   }
@@ -210,12 +174,15 @@ export function Workbench({ products, builds, save }: Props) {
           <h2>Components ({parts.length})</h2>
           {parts.map((part, i) => {
             const p = find(part.id)!
+            const profile = layout.profiles[i]
+            const optional = profile.fixed.filter((f) => f.source.optional)
+            const addressable = !profile.host && profile.buses.some((b) => b.bus === 'I²C')
             const update = (change: Partial<Part>) =>
               replace(parts.map((v, j) => (i === j ? { ...v, ...change } : v)))
             return (
               <div className="build-part" key={i}>
                 <strong>
-                  {p.name}
+                  {p.name} · #{i + 1}
                   {p.archived ? ' (archived)' : ''}
                 </strong>
                 <div className="build-row">
@@ -225,14 +192,38 @@ export function Workbench({ products, builds, save }: Props) {
                       aria-label={p.name + ' revision'}
                       disabled={p.archived}
                       value={part.version}
-                      onChange={(e) => update({ version: e.target.value })}
+                      onChange={(e) =>
+                        update({
+                          version: e.target.value,
+                          address: undefined,
+                          optionalPins: undefined,
+                        })
+                      }
                     >
                       {p.versions.map((v) => (
                         <option key={v}>{v}</option>
                       ))}
                     </select>
                   </label>
-                  {host && !['feather', 'poe'].includes(p.id) && (
+                  {addressable && profile.addresses.length > 1 && (
+                    <label>
+                      I²C address
+                      <select
+                        aria-label={p.name + ' address'}
+                        value={part.address ?? profile.addresses[0]}
+                        onChange={(e) => update({ address: e.target.value })}
+                      >
+                        {profile.addresses.map((a) => (
+                          <option key={a}>{a}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {(part.pin ||
+                    (host &&
+                      digital.length > 0 &&
+                      !profile.host &&
+                      (profile.data || (!profile.fixed.length && !profile.buses.length)))) && (
                     <label>
                       Exclusive GPIO
                       <select
@@ -241,8 +232,18 @@ export function Workbench({ products, builds, save }: Props) {
                         onChange={(e) => update({ pin: e.target.value })}
                       >
                         <option value="">Unassigned</option>
-                        {digitalPins.map((pin) => (
-                          <option key={pin}>{pin}</option>
+                        {part.pin && !digital.includes(part.pin) && (
+                          <option value={part.pin}>{part.pin} · unavailable</option>
+                        )}
+                        {digital.map((pin) => (
+                          <option key={pin} value={pin}>
+                            {pin}
+                            {layout.resources
+                              .find((r) => r.gpio === pin)
+                              ?.uses.some((u) => u.part !== i)
+                              ? ' · in use'
+                              : ''}
+                          </option>
                         ))}
                       </select>
                     </label>
@@ -255,6 +256,42 @@ export function Workbench({ products, builds, save }: Props) {
                     Remove
                   </button>
                 </div>
+                {!profile.host && (layout.rail || part.externalSupply) && (
+                  <label className="inline">
+                    <input
+                      type="checkbox"
+                      checked={part.externalSupply ?? false}
+                      onChange={(e) => update({ externalSupply: e.target.checked })}
+                    />
+                    External supply
+                  </label>
+                )}
+                {optional.map(({ label, source }) => (
+                  <label className="inline" key={label}>
+                    <input
+                      type="checkbox"
+                      checked={part.optionalPins?.includes(label) ?? false}
+                      onChange={(e) =>
+                        update({
+                          optionalPins: e.target.checked
+                            ? [...(part.optionalPins ?? []), label]
+                            : (part.optionalPins ?? []).filter((x) => x !== label),
+                        })
+                      }
+                    />
+                    Use {label} · {source.value}
+                  </label>
+                ))}
+                {part.address && (!addressable || !profile.addresses.includes(part.address)) && (
+                  <button type="button" onClick={() => update({ address: undefined })}>
+                    Clear unavailable address {part.address}
+                  </button>
+                )}
+                {part.optionalPins?.some((pin) => !optional.some((f) => f.label === pin)) && (
+                  <button type="button" onClick={() => update({ optionalPins: undefined })}>
+                    Clear unavailable optional pins
+                  </button>
+                )}
               </div>
             )
           })}
@@ -265,7 +302,19 @@ export function Workbench({ products, builds, save }: Props) {
               value=""
               onChange={(e) => {
                 const p = find(e.target.value)
-                if (p) replace([...parts, { id: p.id, version: latest(p), pin: '' }])
+                if (p) {
+                  const version = latest(p)
+                  const profile = connections(p, version)
+                  const address =
+                    !profile.host &&
+                    profile.buses.some((b) => b.bus === 'I²C') &&
+                    profile.addresses.length > 1
+                      ? (profile.addresses.find((a) => !layout.addresses.has(a)) ??
+                        profile.addresses[0])
+                      : undefined
+                  const pin = profile.data?.key === 'Digital bus' ? (layout.free[0] ?? '') : ''
+                  replace([...parts, { id: p.id, version, pin, address }])
+                }
               }}
             >
               <option value="" disabled>
@@ -282,17 +331,7 @@ export function Workbench({ products, builds, save }: Props) {
           {conflict && <p role="alert">{conflict}</p>}
           {message}
         </section>
-        {stacked(parts) ? (
-          <Wiring />
-        ) : (
-          <section>
-            <h2>Wiring</h2>
-            <p>
-              Factory wiring applies only to the Feather RP2040 and PoE-FeatherWing pair at revision
-              1. Other combinations are unverified.
-            </p>
-          </section>
-        )}
+        <Wiring layout={layout} />
       </div>
     </form>
   )

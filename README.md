@@ -38,7 +38,23 @@ Open **Workbench** and choose **Use template** for the Feather RP2040 and PoE-Fe
 
 The v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
 
-The factory wiring assumes a closed SJCS jumper and open SJIRQ jumper with polling. The editor reserves GP10 for the Wing and checks duplicate manual GPIO assignments. Other revisions, electrical limits and general bus compatibility require manual review. Deleting a build keeps its catalog components.
+The template assumes a closed SJCS jumper and open SJIRQ jumper with polling. **Use D12** reserves the optional interrupt line in the plan. It does not change the hardware. Deleting a build keeps its catalog components.
+
+### Try the connection map
+
+Add **Ambient Light Sensor** and **Temperature and Humidity Sensor** to a copy of the template. With the starter profiles, the BH1750 shares SDA and SCL with the Wing’s MAC EEPROM at `0x50`. Check the proposed `0x23` address against the module’s ADDR setting. The DHT22 gets the first free reviewed digital pin, normally D4 / GP6. Change it to GP10 to see the chip-select conflict, then choose a free pin to save.
+
+The map follows the selected revisions’ **Edit specifications** fields. Component numbers identify each instance. The browser and server check the same assignments. A conflict blocks saving. Unknowns allow an incomplete draft and require review before wiring.
+
+| Specification | Format used by the planner |
+| --- | --- |
+| Host | Choose the Development boards category. Under Pin mapping, enter comma-separated signal pins such as `D4 GP6, D10 GP10`. Labels sharing one GPIO use one resource. |
+| Bus | Use a single interface of each type. Enter host mappings such as `SDA GP2, SCL GP3` and module signals `SDA, SCL`. SPI uses SCK, MOSI and MISO. Mark both sides shared to share lines. UART pairs TX with RX. |
+| I²C address | Enter one 7-bit value such as `0x50` or alternatives such as `0x23 or 0x5C`. Select the physical address in the build. |
+| Exclusive pin | Use a GPIO row with a fixed header label such as `D10` or a Digital bus row with a single signal such as `DATA` for an assignable pin. Mark a jumper-controlled GPIO optional. |
+| Electrical limits | A reviewed host Regulator output is compared with the module Supply voltage range. Select External supply to leave that check unknown. Maximum output voltage on the module and Maximum input voltage on the host check only the module-to-host voltage ceiling. |
+
+A pass covers only the stated check. Verify actual hardware, external power, current draw, bidirectional signaling and any unsupported interfaces separately. The planner does not estimate remaining current or automatically choose between multiple host buses.
 
 ## Add a component
 
@@ -61,7 +77,7 @@ Attach the reference first. In **Edit specifications**, select the source, enter
 - **Partial** means some specifications have been checked.
 - **Unverified** means none have been checked.
 
-A review covers the cited source only. Starter entries include reseller listings and module-family references. Check the exact hardware variant before wiring it. Illustrations are for identification. The app does not perform electrical compatibility checks.
+A review covers the cited source only. Starter entries include reseller listings and module-family references. Check the exact hardware variant before wiring it. Illustrations are for identification. The [connection map](#try-the-connection-map) checks only a subset of electrical limits.
 
 ### Manage files and backups
 

@@ -15,8 +15,7 @@
   margin-right: auto;
   min-width: 0;
 }
-.bench small,
-.wiring dt {
+.bench small {
   color: var(--dim);
   font:
     12px ui-monospace,
@@ -39,12 +38,6 @@
   border-radius: 8px;
   margin-bottom: 10px;
   aspect-ratio: 1.35;
-}
-.wiring dl {
-  margin: 16px 0;
-}
-.wiring dd {
-  margin: 2px 0 12px;
 }
 .build-row {
   display: flex;
@@ -108,4 +101,84 @@ section.build-row {
   .pair strong {
     font-size: 12px;
   }
+}
+.wiring {
+  min-width: 0;
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+.wiring h3 {
+  font-weight: 600;
+  margin: 18px 0 6px;
+}
+.pin-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 5px;
+  margin: 14px 0;
+}
+.pin-map > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #222226;
+  font-size: 12px;
+}
+.pin-map span,
+.check-line > span {
+  color: #b4b4bc;
+  font-size: 11px;
+}
+.pin-map [data-state='Shared'] span {
+  color: #8fcaf9;
+}
+.pin-map [data-state='Reserved'] span {
+  color: #ffd08b;
+}
+.pin-map [data-state='Conflict'] span,
+.check-line [data-result='Conflict'] {
+  color: #ffa297;
+}
+.check-line [data-result='Pass'] {
+  color: #8bd8b2;
+}
+.connection {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 13px;
+}
+.connection > a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #eee;
+}
+.check-line {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  margin: 6px 0;
+  align-items: baseline;
+}
+.check-line small {
+  display: block;
+  font-size: 10px;
+}
+
+.pin-map > div > small {
+  width: 100%;
+  font-size: 10px;
+}
+.wiring summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 0;
+}
+.bench-grid {
+  align-items: start;
+}
+.bench label.inline {
+  flex-direction: row;
 }

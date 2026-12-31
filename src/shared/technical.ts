@@ -7,6 +7,8 @@ export const groups = {
     'Phase inductance': 'mH',
     'Supply voltage': 'V',
     'Logic voltage': 'V',
+    'Maximum input voltage': 'V',
+    'Maximum output voltage': 'V',
     'Typical current': 'mA',
     'Peak current': 'mA',
     'Standby current': 'mA',

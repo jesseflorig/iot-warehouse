@@ -1,4 +1,5 @@
-import { pinConflict, type Build } from '../shared/builds.ts'
+import { plan } from '../shared/connections.ts'
+import type { Build } from '../shared/builds.ts'
 import { validateSheets } from './validate-technical.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -150,17 +151,30 @@ export function warehouse(root: string, fetchFile = download) {
       check(Array.isArray(input.parts) && input.parts.length, 'Add a component first.')
       const products = catalog().products
       const retained = [...(old?.parts ?? [])]
-      const parts = input.parts.map(({ id, version, pin }) => {
-        const p = products.find((p) => p.id === id)
-        check(p && p.versions.includes(version), 'Component or revision unavailable.')
-        if (p.archived) {
-          const match = retained.findIndex((part) => part.id === id && part.version === version)
-          check(match >= 0, 'Restore archived components before adding them.')
-          retained.splice(match, 1)
-        }
-        return { id, version, pin: str(pin) }
-      })
-      const conflict = pinConflict(parts)
+      const parts = input.parts.map(
+        ({ id, version, pin, address, optionalPins, externalSupply }) => {
+          const p = products.find((p) => p.id === id)
+          check(p && p.versions.includes(version), 'Component or revision unavailable.')
+          if (p.archived) {
+            const match = retained.findIndex((part) => part.id === id && part.version === version)
+            check(match >= 0, 'Restore archived components before adding them.')
+            retained.splice(match, 1)
+          }
+          check(externalSupply === undefined || typeof externalSupply === 'boolean')
+          check(optionalPins === undefined || Array.isArray(optionalPins), 'Invalid optional pins')
+          return {
+            id,
+            version,
+            pin: str(pin),
+            ...(externalSupply ? { externalSupply } : {}),
+            ...(address === undefined ? {} : { address: required(address) }),
+            ...(optionalPins === undefined
+              ? {}
+              : { optionalPins: [...new Set(optionalPins.map(required))] }),
+          }
+        },
+      )
+      const { conflict } = plan(parts, products)
       check(!conflict, conflict)
       const build: Build = {
         id: old?.id ?? randomUUID(),

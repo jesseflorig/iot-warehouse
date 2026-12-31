@@ -211,6 +211,9 @@ export function SpecEditor({
               <label>
                 Value
                 <input value={r.value} onChange={(e) => update({ value: e.target.value })} />
+                {r.key === 'I²C address' && (
+                  <small>Enter one address (0x50) or choices (0x23 or 0x5C).</small>
+                )}
               </label>
             )}
             {f.group === 'Interfaces & pins' && (
@@ -218,7 +221,7 @@ export function SpecEditor({
                 <label>
                   Signal pins (comma separated)
                   <input
-                    placeholder="SDA, SCL"
+                    placeholder={r.key === 'Pin mapping' ? 'D4 GP6, D10 GP10' : 'SDA, SCL'}
                     value={r.pins?.join(',') || ''}
                     onChange={(e) => update({ pins: e.target.value.split(',') })}
                     onBlur={() => {
