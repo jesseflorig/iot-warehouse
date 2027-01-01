@@ -100,7 +100,7 @@ export function Assemblies({
                 >
                   {revisions.map((r) => (
                     <option key={r.revision} value={r.revision}>
-                      Revision {r.revision}
+                      Revision {r.revision}{r === revisions[0] ? ' · Default' : ''}
                     </option>
                   ))}
                 </select>

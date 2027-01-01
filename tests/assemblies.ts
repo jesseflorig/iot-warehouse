@@ -203,3 +203,26 @@ test('quick-add upgrade preserves custom groups and leaves unlinked copies indep
   assert.deepEqual(w.builds(), [saved])
   w.close()
 })
+
+test('quick-add migration keeps name-only edits on the same revision', () => {
+  for (const changedSupply of [false, true]) {
+    const root = mkdtempSync(join(tmpdir(), 'assembly-labels-'))
+    const db = new DatabaseSync(join(root, 'warehouse.sqlite'))
+    db.exec(`CREATE TABLE assemblies(id TEXT PRIMARY KEY, body TEXT NOT NULL);
+      CREATE TABLE assembly_history(id TEXT, revision INTEGER, body TEXT)`)
+    const old = { ...sample(), id: 'room', revision: 1 }
+    db.prepare('INSERT INTO assembly_history VALUES (?, ?, ?)').run(old.id, 1, JSON.stringify(old))
+    const updated = {
+      id: old.id, name: 'Cabin sensors', stamp: 42,
+      members: old.members.map((m) => ({ ...m, role: m.role + ' sensor', externalSupply: changedSupply })),
+    }
+    db.prepare('INSERT INTO assemblies VALUES (?, ?)').run(old.id, JSON.stringify(updated))
+    db.close()
+    const w = warehouse(root)
+    const revisions = w.assemblies()
+    assert.deepEqual(revisions.map((a) => a.revision), changedSupply ? [2, 1] : [1])
+    assert.equal(revisions[0].name, updated.name)
+    assert.equal(revisions[0].members[0].role, 'Inside sensor')
+    w.close()
+  }
+})

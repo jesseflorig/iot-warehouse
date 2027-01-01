@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { availableMember, type Assembly } from '../shared/assemblies.ts'
+import { availableMember, type Assembly, type Member } from '../shared/assemblies.ts'
 import { categories, type Product } from '../shared/model.ts'
 import { requireValue as check } from './files.ts'
 
@@ -83,7 +83,14 @@ export function assemblyLibrary(db: DatabaseSync) {
       put({ ...snapshot, stamp: snapshot.revision })
     }
     const last = JSON.parse(String(previous.at(-1)?.body ?? '{}'))
-    const revision = last.revision ? last.revision + Number(a.stamp !== last.revision) : 1
+    // Quick-add saves also changed the stamp for edits to names and roles.
+    const sameHardware = last.members?.length === a.members.length &&
+      a.members.every((m: Member, i: number) => {
+        const old = last.members[i]
+        return old.id === m.id && old.version === m.version &&
+          !!old.externalSupply === !!m.externalSupply
+      })
+    const revision = last.revision ? last.revision + Number(!sameHardware) : 1
     // Move the quick-add record to the composite key, retaining all its data.
     db.prepare('UPDATE OR REPLACE assemblies SET id=? WHERE id=?').run(a.id + ':' + revision, a.id)
     put({ ...a, revision })

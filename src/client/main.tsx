@@ -67,6 +67,11 @@ export function App() {
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
   }, [])
+  // A hot update can retain a catalog loaded before assemblies had revisions.
+  const missingRevisions = data.assemblies.some((a) => !Number.isInteger(a.revision))
+  useEffect(() => {
+    if (missingRevisions) refresh().catch((e) => fail(e.message))
+  }, [missingRevisions])
   const { products, versions } = data
   const active = products.filter((p) => !p.archived)
   const p = view.route === 'Workbench' ? undefined : products.find((item) => item.id === id)
