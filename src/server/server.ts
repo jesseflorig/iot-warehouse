@@ -45,7 +45,8 @@ export function app(
       )
       const url = req.url!
       if (req.method === 'GET') {
-        if (url === '/api') return json({ ...store.catalog(), builds: store.builds() })
+        if (url === '/api')
+          return json({ ...store.catalog(), builds: store.builds(), assemblies: store.assemblies() })
         if (frontend && !url.startsWith('/image/')) return frontend(req, res)
         let file: string, ext: string
         if (url === '/warehouse.svg' || url === '/favicon.svg') {
@@ -73,7 +74,9 @@ export function app(
       )
       const body = JSON.parse((await bytes(req, 48 * 1024 * 1024)).toString())
       if (url === '/save') return json(await store.save(body))
-      if (url === '/build') store.saveBuild(body)
+      if (url === '/assembly') return json(store.saveAssembly(body, body.fork === true))
+      else if (url === '/create-build') return json(store.createBuild(body.template))
+      else if (url === '/build') return json(store.saveBuild(body))
       else if (url === '/delete-build') store.deleteBuild(body.id, body.stamp)
       else if (url === '/open') await openFile(store.file(body.hash).path)
       else if (url === '/status') store.remove(body.id, body.stamp, body.action)

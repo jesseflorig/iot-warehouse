@@ -1,5 +1,10 @@
+import { readLighting } from './lighting.ts'
+import { localDefaults, type Lighting } from '../shared/lighting.ts'
+import { lighting } from '../data/assemblies.ts'
+import { assemblyLibrary } from './assemblies.ts'
+import { syncAssembly, type Assembly, type AssemblyLink } from '../shared/assemblies.ts'
 import { plan } from '../shared/connections.ts'
-import type { Build } from '../shared/builds.ts'
+import { newBuild, templates, type Template, type Build } from '../shared/builds.ts'
 import { validateSheets } from './validate-technical.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -25,11 +30,12 @@ export function warehouse(root: string, fetchFile = download) {
   for (const dir of ['documents', 'images', 'exports'])
     mkdirSync(join(root, dir), { recursive: true })
   const db = new DatabaseSync(join(root, 'warehouse.sqlite'))
-  function transaction(fn: () => void) {
+  function transaction<T>(fn: () => T): T {
     db.exec('BEGIN IMMEDIATE')
     try {
-      fn()
+      const result = fn()
       db.exec('COMMIT')
+      return result
     } catch (e) {
       db.exec('ROLLBACK')
       throw e
@@ -140,55 +146,131 @@ export function warehouse(root: string, fetchFile = download) {
     if (version !== 3) db.exec('PRAGMA user_version=3')
   })
   db.exec('CREATE TABLE IF NOT EXISTS builds(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+  const library = transaction(() => assemblyLibrary(db))
+  transaction(() => {
+    if (library.list().length) return
+    const products = catalog().products
+    const defaults = seed()
+    if (lighting.members.every((m) => {
+      const p = products.find((p) => p.id === m.id)
+      const original = defaults.find((p) => p.id === m.id)!
+      return p && !p.archived && p.versions.includes(m.version) &&
+        p.name === original.name && p.model === original.model && p.category === original.category
+    })) library.seed(lighting)
+  })
+  function saveAssembly(input: Assembly, fork = false) {
+    return transaction(() => {
+      const products = catalog().products
+      const saved = library.save(input, products, fork)
+      const updates = []
+      for (const b of builds()) {
+        const parts = syncAssembly(b.parts, saved)
+        if (parts === b.parts) continue
+        const conflicts = plan(parts, products).checks.filter((c) => c.result === 'Conflict')
+        if (conflicts.length) {
+          const existing = plan(b.parts, products).checks.filter((c) => c.result === 'Conflict')
+          for (const issue of conflicts) {
+            const match = existing.findIndex((c) => c.message === issue.message && c.part === issue.part)
+            check(match >= 0, 'Cannot update ' + b.name + '. ' + issue.message)
+            existing.splice(match, 1)
+          }
+        }
+        const stamp = Math.max(Date.now(), b.stamp + 1)
+        updates.push({ id: b.id, before: b.stamp, stamp })
+        db.prepare('UPDATE builds SET body=? WHERE id=?').run(JSON.stringify({ ...b, parts, stamp }), b.id)
+      }
+      return { saved, updates }
+    })
+  }
   function builds(): Build[] {
     return db
       .prepare('SELECT body FROM builds ORDER BY rowid DESC')
       .all()
       .map((row) => JSON.parse(String(row.body)))
   }
-  function saveBuild(input: Build) {
-    transaction(() => {
-      const old = builds().find((b) => b.id === input.id)
-      check(
-        input.id === '' || (old && old.stamp === input.stamp),
-        'Build changed. Reload before editing.',
-      )
-      check(Array.isArray(input.parts) && input.parts.length, 'Add a component first.')
-      const products = catalog().products
-      const retained = [...(old?.parts ?? [])]
-      const parts = input.parts.map(
-        ({ id, version, pin, address, optionalPins, externalSupply }) => {
-          const p = products.find((p) => p.id === id)
-          check(p && p.versions.includes(version), 'Component or revision unavailable.')
-          if (p.archived) {
-            const match = retained.findIndex((part) => part.id === id && part.version === version)
-            check(match >= 0, 'Restore archived components before adding them.')
-            retained.splice(match, 1)
-          }
-          check(externalSupply === undefined || typeof externalSupply === 'boolean')
-          check(optionalPins === undefined || Array.isArray(optionalPins), 'Invalid optional pins')
-          return {
-            id,
-            version,
-            pin: str(pin),
-            ...(externalSupply ? { externalSupply } : {}),
-            ...(address === undefined ? {} : { address: required(address) }),
-            ...(optionalPins === undefined
-              ? {}
-              : { optionalPins: [...new Set(optionalPins.map(required))] }),
-          }
-        },
-      )
-      const { conflict } = plan(parts, products)
-      check(!conflict, conflict)
-      const build: Build = {
-        id: old?.id ?? randomUUID(),
-        stamp: Math.max(Date.now(), (old?.stamp ?? 0) + 1),
-        name: required(input.name),
-        parts,
-      }
-      db.prepare('INSERT OR REPLACE INTO builds VALUES (?,?)').run(build.id, JSON.stringify(build))
+  function createBuild(template?: Template) {
+    return transaction(() => {
+      check(template === undefined || (typeof template === 'string' && Object.hasOwn(templates, template)),
+        'Unknown build template.')
+      const prefix = template ? 'New ' + template + ' Build ' : 'New Build '
+      const names = new Set(builds().map((b) => b.name.toLowerCase()))
+      let number = 1
+      while (names.has(prefix.toLowerCase() + number)) number++
+      return writeBuild({ ...newBuild(template), name: prefix + number })
     })
+  }
+  function saveBuild(input: Build) {
+    return transaction(() => writeBuild(input))
+  }
+  function writeBuild(input: Build) {
+    const old = builds().find((b) => b.id === input.id)
+    check(
+      input.id === '' || (old && old.stamp === input.stamp),
+      'Build changed. Reload before editing.',
+    )
+    check(Array.isArray(input.parts), 'Invalid component list.')
+    const products = catalog().products
+    const revisions = library.list()
+    const instances = new Map<string, { link: AssemblyLink; assembly: Assembly; count: number }>()
+    const retained = [...(old?.parts ?? [])]
+    const parts = input.parts.map(
+      ({ id, version, pin, address, optionalPins, externalSupply, role, link, lighting, uid }) => {
+        const p = products.find((p) => p.id === id)
+        check(p && p.versions.includes(version), 'Component or revision unavailable.')
+        if (p.archived) {
+          const match = retained.findIndex((part) => part.id === id && part.version === version)
+          check(match >= 0, 'Restore archived components before adding them.')
+          retained.splice(match, 1)
+        }
+        let defaults: Lighting | undefined
+        const settings = readLighting(lighting, p, version)
+        check(uid === undefined || (typeof uid === 'string' && /^[a-zA-Z0-9_-]{1,90}$/.test(uid)))
+        let validated: AssemblyLink | undefined
+        if (link !== undefined) {
+          check(link && typeof link === 'object')
+          const instance = required(link.instance)
+          const name = required(link.name)
+          const assembly = revisions.find((a) => a.id === link.id && a.revision === link.revision)
+          check(assembly, 'Unknown assembly revision.')
+          validated = { id: assembly.id, revision: assembly.revision, instance, name, member: required(link.member) }
+          const group = instances.get(instance) ?? { link: validated, assembly, count: 0 }
+          const m = assembly.members[group.count++]
+          check(group.assembly === assembly && group.link.name === name &&
+            m && m.key === link.member && m.id === id && m.version === version &&
+            m.role === (role ?? '') && !!m.externalSupply === !!externalSupply,
+            'Assembly changed. Reload before saving.')
+          defaults = localDefaults(instance, m.lighting)
+          instances.set(instance, group)
+        }
+        check(externalSupply === undefined || typeof externalSupply === 'boolean')
+        check(optionalPins === undefined || Array.isArray(optionalPins), 'Invalid optional pins')
+        return {
+          id,
+          version,
+          pin: str(pin),
+          ...(validated ? { link: validated } : {}),
+          ...(uid && !validated ? { uid } : {}),
+          ...(defaults ? { defaults } : {}),
+          ...(settings ? { lighting: settings } : {}),
+          ...(role === undefined || role === '' ? {} : { role: str(role) }),
+          ...(externalSupply ? { externalSupply } : {}),
+          ...(address === undefined ? {} : { address: required(address) }),
+          ...(optionalPins === undefined
+            ? {}
+            : { optionalPins: [...new Set(optionalPins.map(required))] }),
+        }
+      },
+    )
+    for (const group of instances.values())
+      check(group.count === group.assembly.members.length, 'Incomplete assembly. Reload before saving.')
+    const build: Build = {
+      id: old?.id ?? randomUUID(),
+      stamp: Math.max(Date.now(), (old?.stamp ?? 0) + 1),
+      name: required(input.name),
+      parts,
+    }
+    db.prepare('INSERT OR REPLACE INTO builds VALUES (?,?)').run(build.id, JSON.stringify(build))
+    return build
   }
   function deleteBuild(id: string, stamp: number) {
     transaction(() => {
@@ -295,6 +377,10 @@ export function warehouse(root: string, fetchFile = download) {
       if (action === 'delete') {
         check(p.archived, 'Archive before deleting')
         check(
+          !library.list().some((a) => a.members.some((m) => m.id === id)),
+          'Remove this component from assemblies before deleting it.',
+        )
+        check(
           !builds().some((b) => b.parts.some((part) => part.id === id)),
           'Remove this component from saved builds before deleting it.',
         )
@@ -318,5 +404,8 @@ export function warehouse(root: string, fetchFile = download) {
     check(v, 'Missing attachment')
     return { path: path(v), ext: v.ext }
   }
-  return { catalog, builds, saveBuild, deleteBuild, save, remove, file, close: () => db.close() }
+  return {
+    catalog, builds, createBuild, saveBuild, deleteBuild, assemblies: library.list, saveAssembly,
+    save, remove, file, close: () => db.close(),
+  }
 }

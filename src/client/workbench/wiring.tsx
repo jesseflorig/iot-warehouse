@@ -58,10 +58,14 @@ export function Wiring({ layout }: { layout: ReturnType<typeof plan> }) {
           )}
         </>
       )}
+      {profiles.some((p) => p.lighting.channels.length) && (
+        <p className="lighting-note">Strip voltage checks compare the selected source with each strip channel. Dimmer ratings are checked separately. Current capacity is unknown.</p>
+      )}
       <details open>
         <summary>
           Connection checks · {checks.filter((c) => c.result === 'Pass').length} passed ·{' '}
-          {checks.filter((c) => c.result === 'Unknown').length} unknown
+          {checks.filter((c) => c.result === 'Unknown' && !c.unassigned).length} unknown
+          {!!layout.unassigned.length && ' · ' + layout.unassigned.length + ' unassigned'}
           {layout.conflict && ' · conflict'}
         </summary>
         {profiles.map(({ product, version, rows, host }, i) => {
@@ -73,11 +77,11 @@ export function Wiring({ layout }: { layout: ReturnType<typeof plan> }) {
               <a href={path} target="_blank" rel="noreferrer">
                 {product.name} · #{i + 1} ↗
               </a>
-              {results.map(({ result, message, source }, j) => {
+              {results.map(({ result, message, source, unassigned }, j) => {
                 const reference = source && product.attachments.find((a) => a.id === source.source)
                 return (
                   <div key={j} className="check-line">
-                    <span data-result={result}>{result}</span>
+                    <span data-result={unassigned ? 'Unassigned' : result}>{unassigned ? 'Unassigned' : result}</span>
                     <div>
                       <span>{message}</span>
                       {reference && (

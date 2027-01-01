@@ -1,0 +1,82 @@
+.assemblies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-top: 16px;
+}
+.assembly {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.assembly header {
+  margin-bottom: 12px;
+}
+.assembly-member,
+.assembly-edit {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.assembly-member {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 14px;
+}
+.assembly-member .picture {
+  aspect-ratio: 1.35;
+  border-radius: 7px;
+}
+.assembly-member p,
+.part-role {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.assembly > .row {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.assembly-edit strong {
+  flex: 1;
+}
+.assembly-edit .row label {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+.assembly-edit .row label:first-child {
+  flex-grow: 3;
+}
+.assembly-actions {
+  margin-bottom: 14px;
+}
+.assembly > p {
+  margin: 8px 0;
+}
+.assembly-add.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.assembly-add [role='status'] {
+  overflow-wrap: anywhere;
+  grid-column: 1 / -1;
+}
+@media (max-width: 440px) {
+  .assembly-add.row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .assembly-add button {
+    justify-content: center;
+  }
+}
+.assembly-add label {
+  min-width: 0;
+  margin: 0;
+}
+.assembly select:disabled {
+  color: var(--dim);
+  cursor: default;
+}

@@ -1,3 +1,4 @@
+import { LightingFields } from './lighting.tsx'
 import { useId, useState, type ReactNode } from 'react'
 import { Art, Icon } from '../art/art.tsx'
 import {
@@ -10,12 +11,14 @@ import {
 import { plan, pinSummary } from '../../shared/connections.ts'
 import { buildOptions } from './build-options.tsx'
 import { Wiring } from './wiring.tsx'
-import type { Product } from '../../shared/model.ts'
+import { instanceNames, linkedTo, type Assembly } from '../../shared/assemblies.ts'
+import { categories, type Product } from '../../shared/model.ts'
 import './workbench.css'
 
 const updatedAt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Props = {
+  assemblies: Assembly[]
   draft?: Build
   edit: (next: Build) => void
   replaceParts: (parts: Part[]) => boolean
@@ -26,7 +29,80 @@ type Props = {
   openBuild: (id: string) => void
   products: Product[]
   builds: Build[]
-  save: (draft: Build, remove: boolean) => Promise<void>
+  create: (template?: Template) => Promise<string>
+  remove: (draft: Build) => Promise<void>
+  status: string
+}
+
+function BuildContents({ parts, products, assemblies }: {
+  parts: Part[]
+  products: Product[]
+  assemblies: Assembly[]
+}) {
+  const counts = new Map<string, number>()
+  for (const { id } of parts) counts.set(id, (counts.get(id) ?? 0) + 1)
+  return (
+    <span>
+      {assemblies.map((assembly) => {
+        const names = instanceNames(parts, assembly)
+        if (!names.length) return null
+        return (
+          <span className="instance-names" key={assembly.id + ':' + assembly.revision}>
+            <strong>{names.join(', ')}</strong> · {assembly.name} · Rev {assembly.revision}
+          </span>
+        )
+      })}
+      {Array.from(counts, ([id, count]) => (
+        <span className="component-count" key={id}>
+          {products.find((p) => p.id === id)?.name ?? id} ×{count}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function BuildState({ layout }: { layout: ReturnType<typeof plan> }) {
+  const missing = layout.unassigned[0]
+  const reason = layout.conflict || (!layout.host
+    ? 'Add a development board.'
+    : missing
+      ? layout.profiles[missing.part].product.name + ' · ' + missing.message
+      : 'No known connection conflicts. Review unknown checks before wiring.')
+  return <span className="build-state" data-state={layout.state} title={reason}>{layout.state}</span>
+}
+
+function EditableName({ label, value, onSave }: {
+  label: string
+  value: string
+  onSave: (name: string) => void
+}) {
+  const [name, setName] = useState<string>()
+  if (name === undefined)
+    return (
+      <div className="editable-name">
+        <strong>{value}</strong>
+        <button aria-label={'Edit ' + label.toLowerCase()} onClick={() => setName(value)}>
+          <Icon name="edit" />
+        </button>
+      </div>
+    )
+  return (
+    <form className="editable-name" onSubmit={(event) => {
+      event.preventDefault()
+      if (!name.trim()) return
+      if (name.trim() !== value) onSave(name.trim())
+      setName(undefined)
+    }}>
+      <input autoFocus required aria-label={label} value={name}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setName(undefined)
+        }} />
+      <button type="button" onClick={() => setName(undefined)}>Cancel</button>
+      <button className="primary" disabled={!name.trim()}>Save</button>
+    </form>
+  )
 }
 
 function OptionInfo({ label, children }: { label: string; children: ReactNode }) {
@@ -64,8 +140,8 @@ function InterruptInfo({ gpio }: { gpio?: string }) {
 }
 
 export function Workbench({
-  cover, componentLink, products, builds, save, buildId, openBuild,
-  draft, edit, replaceParts, openCatalog,
+  cover, componentLink, products, builds, create, remove, status, buildId, openBuild,
+  draft, edit, replaceParts, openCatalog, assemblies,
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
@@ -80,17 +156,35 @@ export function Workbench({
   const overview = !draft && !missing.length ? plan(template.parts, products) : undefined
   const power = overview?.profiles[1].rows.find((r) => r.key === 'Output power' && r.reviewed)
   const flash = overview?.host?.rows.find((r) => r.key === 'Flash' && r.reviewed)
-  async function submit(build: Build, remove = false) {
+  function boardCover(build: Build) {
+    for (const part of build.parts) {
+      const product = find(part.id)
+      if (product?.category.split(' / ')[0] === categories[0]) return cover(product, part.version)
+    }
+    return null
+  }
+  async function start(template?: Template) {
+    if (busy) return
+    setBusy(true)
+    fail('')
+    try {
+      openBuild(await create(template))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function deleteBuild(build: Build) {
     if (
       busy ||
-      (remove && !confirm('Delete build “' + build.name + '”? Catalog components will be kept.'))
+      !confirm('Delete build “' + build.name + '”? Catalog components will be kept.')
     )
       return
     setBusy(true)
     fail('')
     try {
-      await save(build, remove)
-      if (!remove) openBuild('')
+      await remove(build)
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -116,10 +210,7 @@ export function Workbench({
           </div>
           <button
             disabled={busy}
-            onClick={() => {
-              fail('')
-              openBuild('new')
-            }}
+            onClick={() => start()}
           >
             <Icon name="plus" />
             New build
@@ -153,10 +244,7 @@ export function Workbench({
               <button
                 className="primary"
                 disabled={!!missing.length || busy}
-                onClick={() => {
-                  fail('')
-                  openBuild(selected.toLowerCase())
-                }}
+                onClick={() => start(selected)}
               >
                 <Icon name="plus" />
                 New {selected} build
@@ -215,22 +303,22 @@ export function Workbench({
                 openBuild(b.id)
               }}
             >
+              {boardCover(b)}
               <span className="build-summary">
                 <strong>{b.name}</strong>
+                <BuildState layout={plan(b.parts, products)} />
                 <time dateTime={new Date(b.stamp).toISOString()}>
                   Last updated {updatedAt.format(b.stamp)}
                 </time>
               </span>
-              <span>
-                {b.parts.map((p) => (find(p.id)?.name ?? p.id) + ' · rev ' + p.version).join(' / ')}
-              </span>
+              <BuildContents parts={b.parts} products={products} assemblies={assemblies} />
             </button>
             <button
               className="delete-build"
               aria-label={'Delete build ' + b.name}
               title="Delete build"
               disabled={busy}
-              onClick={() => submit(b, true)}
+              onClick={() => deleteBuild(b)}
             >
               <Icon name="trash" />
             </button>
@@ -245,51 +333,53 @@ export function Workbench({
     if (replaceParts(next)) fail('')
   }
   return (
-    <form
-      className="bench"
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit(draft)
-      }}
-    >
+    <div className="bench">
       <header>
         <h1>Build Editor</h1>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            openBuild('')
-            fail('')
-          }}
-        >
-          Cancel
-        </button>
-        <button
-          className="primary"
-          disabled={busy || !!conflict || !parts.length || !draft.name.trim()}
-        >
-          Save build
+        <BuildState layout={layout} />
+        <small role="status">{status}</small>
+        <button disabled={status === 'Saving…'} onClick={() => openBuild('')}>
+          Back to Workbench
         </button>
       </header>
       <div className="bench-grid">
         <section>
-          <label>
-            Build name
-            <input
-              required
-              value={draft.name}
-              onChange={(e) => edit({ ...draft, name: e.target.value })}
-            />
-          </label>
+          <EditableName label="Build name" value={draft.name || 'Untitled build'}
+            onSave={(name) => edit({ ...draft, name })} />
           <h2>Components ({parts.length})</h2>
           {parts.map((part, i) => {
             const p = find(part.id)!
+            const link = part.link
+            const groupStart = link && link.instance !== parts[i - 1]?.link?.instance
             const profile = layout.profiles[i]
             const { optional, addressable, gpio, externalSupply } = buildOptions(profile)
+            const current = layout.resources.find((r) => r.gpio === part.pin)
+            const choices = gpio || profile.lighting.dimmer
+              ? digital.filter((pin) =>
+                  layout.free.includes(pin) ||
+                  (pin === part.pin && current?.reviewed &&
+                    current.uses.length === 1 && current.uses[0].part === i),
+                )
+              : []
             const update = (change: Partial<Part>) =>
               replace(parts.map((v, j) => (i === j ? { ...v, ...change } : v)))
             return (
               <div className="build-part" key={i}>
+                {groupStart && (
+                  <div className="instance-heading">
+                    <EditableName key={link.instance} label="Name in build" value={link.name}
+                      onSave={(name) => edit({
+                        ...draft, parts: parts.map((v) => v.link?.instance === link.instance
+                          ? { ...v, link: { ...v.link, name } } : v),
+                      })} />
+                    <button type="button" aria-label={'Remove assembly ' + link.name}
+                      title="Remove assembly from build"
+                      onClick={() => replace(parts.filter((v) => v.link?.instance !== link.instance))}>
+                      <Icon name="close" />
+                    </button>
+                    <small>{assemblies.find((a) => linkedTo(link,a))?.name} · Revision {link.revision}</small>
+                  </div>
+                )}
                 <div className="part-heading">
                   {cover(p, part.version)}
                   <div>
@@ -297,15 +387,17 @@ export function Workbench({
                       {componentLink(p, part.version)} · #{i + 1}
                       {p.archived ? ' (archived)' : ''}
                     </strong>
+                    {part.role && <p className="part-role">{part.role}</p>}
                     <label className="part-revision">
                       Revision
                       <select
                         aria-label={p.name + ' revision'}
-                        disabled={p.archived || p.versions.length === 1}
+                        disabled={!!link || p.archived || p.versions.length === 1}
                         value={part.version}
                         onChange={(e) =>
                           update({
                             version: e.target.value,
+                            lighting: undefined,
                             address: undefined,
                             optionalPins: undefined,
                           })
@@ -317,7 +409,7 @@ export function Workbench({
                       </select>
                     </label>
                   </div>
-                  <button
+                  {!link && <button
                     type="button"
                     className="remove-part"
                     title={'Remove ' + p.name}
@@ -325,7 +417,7 @@ export function Workbench({
                     onClick={() => replace(parts.filter((_, j) => j !== i))}
                   >
                     <Icon name="close" />
-                  </button>
+                  </button>}
                 </div>
                 <div className="build-row">
                   {addressable && profile.addresses.length > 1 && (
@@ -342,37 +434,41 @@ export function Workbench({
                       </select>
                     </label>
                   )}
-                  {(part.pin || (host && digital.length > 0 && gpio)) && (
+                  {(profile.lighting.dimmer || part.pin || (host && digital.length > 0 && gpio)) && (
                     <label>
-                      Exclusive GPIO
+                      {profile.lighting.dimmer ? 'PWM signal input (PWM/CTRL)' : 'Exclusive GPIO'}
                       <select
-                        aria-label={p.name + ' GPIO'}
+                        aria-label={profile.lighting.dimmer ? 'PWM signal input' : p.name + ' GPIO'}
+                        disabled={!choices.length && !part.pin}
                         value={part.pin}
                         onChange={(e) => update({ pin: e.target.value })}
                       >
-                        <option value="">Unassigned</option>
-                        {part.pin && !digital.includes(part.pin) && (
-                          <option value={part.pin}>{part.pin} · unavailable</option>
+                        <option value="">
+                          {part.pin || choices.length ? 'Unassigned' : host ? 'No available pins' : 'Add a development board'}
+                        </option>
+                        {part.pin && !choices.includes(part.pin) && (
+                          <option hidden disabled value={part.pin}>{part.pin} · unavailable</option>
                         )}
-                        {digital.map((pin) => (
+                        {choices.map((pin) => (
                           <option key={pin} value={pin}>
-                            {pin}
-                            {layout.resources
-                              .find((r) => r.gpio === pin)
-                              ?.uses.some((u) => u.part !== i)
-                              ? ' · in use'
+                            {profile.lighting.dimmer && host
+                              ? host.digital.find((p) => p.gpio === pin)?.label + ' / '
                               : ''}
+                            {pin}
                           </option>
                         ))}
                       </select>
                     </label>
                   )}
                 </div>
+                <LightingFields items={parts} products={products} index={i}
+                  change={(lighting) => update({ lighting })} />
                 {externalSupply && (layout.rail || part.externalSupply) && (
                   <div className="build-option">
                     <label className="inline">
                       <input
                         type="checkbox"
+                        disabled={!!link}
                         checked={part.externalSupply ?? false}
                         onChange={(e) => update({ externalSupply: e.target.checked })}
                       />
@@ -431,6 +527,6 @@ export function Workbench({
         </section>
         <Wiring layout={layout} />
       </div>
-    </form>
+    </div>
   )
 }

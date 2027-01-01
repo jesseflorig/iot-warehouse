@@ -1,3 +1,5 @@
+import { Assemblies } from './catalog/assemblies.tsx'
+import { syncAssembly, type Assembly } from '../shared/assemblies.ts'
 import { BuildOptions } from './workbench/build-options.tsx'
 import { connections } from '../shared/connections.ts'
 import { useDraft } from './workbench/draft.ts'
@@ -40,10 +42,11 @@ async function api(path = '/api', body?: unknown) {
 }
 type Edit = { initial: Product; section: string; version: string }
 export function App() {
-  const [data, setData] = useState<Catalog & { builds: Build[] }>({
+  const [data, setData] = useState<Catalog & { builds: Build[]; assemblies: Assembly[] }>({
     products: [],
     versions: [],
     builds: [],
+    assemblies: [],
   })
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState(() => readView(new URL(location.href)))
@@ -58,26 +61,43 @@ export function App() {
   }
   useEffect(() => {
     refresh().catch((e) => fail(e.message))
-    function restore() {
-      setView(readView(new URL(location.href)))
-    }
-    window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
   }, [])
+  // A hot update can retain a catalog loaded before assemblies had revisions.
+  const missingRevisions = data.assemblies.some((a) => !Number.isInteger(a.revision))
+  useEffect(() => {
+    if (missingRevisions) refresh().catch((e) => fail(e.message))
+  }, [missingRevisions])
   const { products, versions } = data
   const active = products.filter((p) => !p.archived)
   const p = view.route === 'Workbench' ? undefined : products.find((item) => item.id === id)
   const route = p ? (p.archived ? 'Archive' : 'Catalog') : view.route
   const version = p?.versions.includes(view.version) ? view.version : p ? latest(p) : ''
   const buildId = route === 'Workbench' ? id : view.build
-  const { draft, edit: editBuild, replace, add } = useDraft(
+  const {
+    draft, edit: editBuild, replace, add, addAssembly, sync, status: saveStatus, error: saveError, queue,
+  } = useDraft(
     loaded && buildId ? buildId : '', data.builds, products,
+    (build) => api('/build', build),
+    (saved, previousId) => {
+      setData((data) => ({
+        ...data, builds: [saved, ...data.builds.filter((b) => b.id !== saved.id)],
+      }))
+      if (previousId === saved.id) return
+      const current = readView(new URL(location.href))
+      const editor = current.route === 'Workbench'
+      if ((editor ? current.id : current.build) !== previousId) return
+      const next = editor ? { ...current, id: saved.id } : { ...current, build: saved.id }
+      history.replaceState(null, '', href(next))
+      setView(next)
+    },
   )
   const buildLabel = !loaded ? 'Loading build…' : draft ? draft.name.trim() || 'Untitled build' : 'Build unavailable'
   const bench: View = {
     route: 'Workbench', id: '', version: '', tab: 'Overview', category: '', query: '', tags: [],
   }
   const editorView = { ...bench, id: buildId ?? '' }
+  const assemblyTab = route === 'Catalog' && !p && !!view.assemblies
+  const assemblyCount = new Set(data.assemblies.map((a) => a.id)).size
   const home = route === 'Dashboard'
   const groups = [...new Set(active.map((x) => x.category.split(' / ')[0]))].sort()
   const list = products.filter(
@@ -99,9 +119,25 @@ export function App() {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   )
+  function canLeave(next: View) {
+    if (!draft || (next.route === 'Workbench' ? next.id : next.build) === buildId) return true
+    if (saveStatus === 'Saving…') return false
+    return !saveError || confirm('Leave this build and discard unsaved changes?')
+  }
+  useEffect(() => {
+    function restore() {
+      const next = readView(new URL(location.href))
+      if (canLeave(next)) setView(next)
+      else history.pushState(null, '', href(view))
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [view, draft, saveError, saveStatus])
+
   function visit(next: View, replace = false) {
     const url = href(next)
     if (url === location.pathname + location.search) return
+    if (!canLeave(next)) return
     if (replace) history.replaceState(null, '', url)
     else history.pushState(null, '', url)
     setView(next)
@@ -332,6 +368,12 @@ export function App() {
                   </>
                 )}
               </>
+            ) : assemblyTab ? (
+              <>
+                {viewLink('Catalog', { ...view, assemblies: false, query: '' })}
+                <span aria-hidden="true">/</span>
+                <b aria-current="page">Assemblies</b>
+              </>
             ) : (
               <b aria-current="page">{route}</b>
             )}
@@ -340,11 +382,12 @@ export function App() {
             <Icon name="search" />
             <input
               type="search"
-              aria-label="Search components"
-              placeholder="Search components…"
+              aria-label={assemblyTab ? 'Search assemblies' : 'Search components'}
+              placeholder={assemblyTab ? 'Search assemblies…' : 'Search components…'}
               value={query}
-              onChange={(e) =>
-                navigate(
+              onChange={(e) => assemblyTab
+                ? visit({ ...view, query: e.target.value }, !!query)
+                : navigate(
                   home || route === 'Workbench' ? 'Catalog' : route,
                   category,
                   e.target.value,
@@ -357,6 +400,13 @@ export function App() {
         </div>
         <article>
           {error && <p role="alert">{error}</p>}
+          {draft && saveError && (
+            <p role="alert">
+              {saveError}
+              <button onClick={() => editBuild(draft)}>Retry</button>
+            </p>
+          )}
+          {view.build && saveStatus && <small role="status">{saveStatus}</small>}
           {view.build && (
             <div className="back-to-editor">{viewLink('Back to Build Editor', editorView)}</div>
           )}
@@ -365,19 +415,32 @@ export function App() {
               <div>
                 <h1>{route}</h1>
                 <p>
-                  {home ? 'Your hardware collection at a glance.' : list.length + ' components'}
+                  {home ? 'Your hardware collection at a glance.' : assemblyTab
+                    ? assemblyCount + (assemblyCount === 1 ? ' assembly' : ' assemblies')
+                    : list.length + ' components'}
                 </p>
               </div>
-              <button className="primary" onClick={create}>
+              {!assemblyTab && <button className="primary" onClick={create}>
                 <Icon name="plus" />
                 {view.build ? 'New catalog component' : 'Add component'}
-              </button>
+              </button>}
             </header>
+          )}
+          {!p && route === 'Catalog' && (
+            <div className="tabs">
+              <button className={!assemblyTab ? 'active' : ''} aria-pressed={!assemblyTab}
+                onClick={() => assemblyTab && navigate('Catalog')}>Components</button>
+              <button className={assemblyTab ? 'active' : ''} aria-pressed={assemblyTab}
+                onClick={() => !assemblyTab && visit({
+                  ...bench, route: 'Catalog', assemblies: true, build: view.build,
+                })}>Assemblies</button>
+            </div>
           )}
           {loaded && route === 'Workbench' && (
             <Workbench
               cover={cover}
-              key={id}
+              key={id ? 'editor' : 'list'}
+              status={saveStatus}
               buildId={id}
               draft={draft}
               edit={editBuild}
@@ -398,8 +461,14 @@ export function App() {
               }}
               products={products}
               builds={data.builds}
-              save={async (draft, remove) => {
-                await api(remove ? '/delete-build' : '/build', draft)
+              assemblies={data.assemblies}
+              create={async (template) => {
+                const saved: Build = await api('/create-build', { template })
+                setData((data) => ({ ...data, builds: [saved, ...data.builds] }))
+                return saved.id
+              }}
+              remove={async (draft) => {
+                await api('/delete-build', draft)
                 await refresh()
               }}
             />
@@ -616,6 +685,30 @@ export function App() {
                 </section>
               </div>
             </>
+          ) : assemblyTab ? (
+            <Assemblies
+              products={products}
+              assemblies={data.assemblies}
+              builds={data.builds}
+              query={query}
+              clearQuery={() => visit({ ...view, query: '' }, true)}
+              cover={cover}
+              draft={draft ?? undefined}
+              add={draft ? addAssembly : undefined}
+              save={async (assembly, fork) => {
+                await queue.tail
+                const active = queue.saved
+                const { saved, updates } = await api('/assembly', { ...assembly, fork })
+                if (draft && active) {
+                  const update = updates.find((u: { id: string; before: number }) =>
+                    u.id === active.id && u.before === active.stamp)
+                  sync({ ...draft, id: active.id, stamp: update?.stamp ?? active.stamp, parts: syncAssembly(draft.parts, saved) })
+                }
+                await refresh()
+                if (query) visit({ ...view, query: '' }, true)
+                return saved
+              }}
+            />
           ) : (
             <>
               <div className="row filters">

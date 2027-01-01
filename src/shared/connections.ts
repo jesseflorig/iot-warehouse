@@ -1,3 +1,4 @@
+import { lightingProfile, lightingChecks } from './lighting.ts'
 import { categories, type Product } from './model.ts'
 import { sheet, type Spec } from './technical.ts'
 import type { Part } from './builds.ts'
@@ -19,7 +20,7 @@ export function connections(product: Product, version: string) {
   const pins: Pin[] = []
   const buses: Interface[] = []
   const fixed: Terminal[] = []
-  const warnings: string[] = []
+  const warnings: { message: string; unassigned: boolean }[] = []
   for (const source of rows) {
     const names = source.pins ?? []
     if (host && ['Pin mapping', 'SPI', 'I²C', 'UART'].includes(source.key)) {
@@ -37,11 +38,11 @@ export function connections(product: Product, version: string) {
         !host &&
         (!required.every((s) => labels.includes(s)) || labels.length !== required.length)
       ) {
-        warnings.push(bus + ' signal mapping incomplete')
+        warnings.push({ message: bus + ' signal mapping incomplete', unassigned: !source.optional })
         continue
       }
       if (!source.optional) buses.push({ bus, signals: required, source })
-      else if (!host) warnings.push(bus + ' is optional. Verify the intended wiring manually.')
+      else if (!host) warnings.push({ message: bus + ' is optional. Verify the intended wiring manually.', unassigned: false })
     }
     if (!host && source.key === 'GPIO') {
       for (const name of names) {
@@ -67,10 +68,14 @@ export function connections(product: Product, version: string) {
   )
   const data = manual.length === 1 && manual[0].pins?.length === 1 ? manual[0] : undefined
   if (manual.length && !data)
-    warnings.push('A single GPIO cannot resolve these signal definitions.')
+    warnings.push({
+      message: 'A single GPIO cannot resolve these signal definitions.',
+      unassigned: manual.some((r) => !r.optional),
+    })
   return {
     product,
     version,
+    lighting: lightingProfile(product, version),
     host,
     pins,
     digital,
@@ -86,7 +91,7 @@ export function connections(product: Product, version: string) {
 
 export type Profile = ReturnType<typeof connections>
 export type Result = 'Pass' | 'Conflict' | 'Unknown'
-export type Check = { part: number; result: Result; message: string; source?: Spec }
+export type Check = { part: number; result: Result; message: string; source?: Spec; unassigned?: boolean }
 type Use = { part: number; role: string; bus?: string }
 export type Resource = {
   gpio: string
@@ -112,7 +117,7 @@ export function plan(parts: Part[], products: Product[]) {
   })
   const boards = profiles.filter((p) => p.host)
   const host = boards[0]
-  const checks: Check[] = []
+  const checks: Check[] = lightingChecks(parts, profiles)
   const resources = new Map<string, Resource>()
   const addresses = new Map<string, number>()
   const rail = limit(host, 'Regulator output')
@@ -186,18 +191,20 @@ export function plan(parts: Part[], products: Product[]) {
       if (!profile.pins.length) report('Unknown', 'No header map for this revision.')
       return
     }
-    for (const warning of profile.warnings) report('Unknown', warning)
+    const unassigned = (message: string, source?: Spec) =>
+      checks.push({ part: i, result: 'Unknown', message, source, unassigned: true })
+    for (const warning of profile.warnings)
+      checks.push({ part: i, result: 'Unknown', ...warning })
     for (const { source, label } of profile.fixed) {
       if (source.optional && !part.optionalPins?.includes(label)) continue
       const choices = host?.pins.filter((p) => p.label === label || p.gpio === label) ?? []
       if (choices.length && choices.every((p) => p.gpio === choices[0].gpio))
         reserve(choices[0], { part: i, role: String(source.value) }, source)
-      else report('Unknown', label + ' has no unique host mapping.', source)
+      else unassigned(label + ' has no unique host mapping.', source)
     }
     for (const { bus, signals, source } of profile.buses) {
       if (profile.buses.filter((b) => b.bus === bus).length > 1) {
-        report(
-          'Unknown',
+        unassigned(
           bus + ' has multiple module interfaces. Verify the connection manually.',
           source,
         )
@@ -206,7 +213,7 @@ export function plan(parts: Part[], products: Product[]) {
       const matches = host?.buses.filter((b) => b.bus === bus) ?? []
       const channel = matches.length === 1 ? matches[0] : undefined
       if (!channel) {
-        report('Unknown', bus + ' needs a unique host interface.', source)
+        unassigned(bus + ' needs a unique host interface.', source)
         continue
       }
       let complete = true
@@ -215,7 +222,7 @@ export function plan(parts: Part[], products: Product[]) {
         const choices = host.pins.filter((p) => p.source === channel.source && p.label === label)
         if (choices.length !== 1) {
           complete = false
-          report('Unknown', bus + ' · missing or ambiguous ' + label, source)
+          unassigned(bus + ' · missing or ambiguous ' + label, source)
           continue
         }
         if (!resources.get(choices[0].gpio)?.reviewed) complete = false
@@ -247,6 +254,26 @@ export function plan(parts: Part[], products: Product[]) {
         }
       }
     }
+    if (profile.lighting.channels.length) {
+      if (part.pin) report('Conflict', 'Clear the direct GPIO before using a dimmer output.')
+      return
+    }
+    if (profile.lighting.dimmer) {
+      const pwm = profile.rows.find((r) => r.key === 'PWM')
+      const pin = host?.digital.find((p) => p.gpio === part.pin)
+      if (!part.pin) {
+        if (!pwm?.optional) unassigned('PWM/CTRL · no development board GPIO assigned.', pwm)
+      } else if (!pin) report('Conflict', 'Unavailable PWM control GPIO: ' + part.pin, pwm)
+      else {
+        reserve(pin, { part: i, role: 'PWM/CTRL' }, pwm ?? { key: 'PWM', value: 'Control input' })
+        report(
+          'Unknown',
+          pin.label + ' / ' + pin.gpio + ' → PWM/CTRL · verify PWM support and logic levels.',
+          pwm,
+        )
+      }
+      return
+    }
     const data = profile.data
     if (part.pin) {
       const pin = host?.digital.find((p) => p.gpio === part.pin)
@@ -258,8 +285,8 @@ export function plan(parts: Part[], products: Product[]) {
           { part: i, role: data?.pins?.join(', ') || 'Manual' },
           data ?? { key: 'GPIO', value: 'Manual' },
         )
-    } else if (data || (!profile.buses.length && !profile.fixed.length))
-      report('Unknown', 'No signal assigned.', data)
+    } else if (data ? !data.optional : !profile.buses.length && !profile.fixed.length && !profile.warnings.length)
+      unassigned('No signal assigned.', data)
     const supply = limit(profile, 'Supply voltage')
     if (part.externalSupply) report('Unknown', 'External supply · verify separately.')
     else if (rail && rail.value === rail.upper && supply)
@@ -287,6 +314,8 @@ export function plan(parts: Part[], products: Product[]) {
     const pin = resources.get(gpio)!
     return pin.reviewed && !pin.uses.length
   })
+  const unassigned = checks.filter((c) => c.unassigned)
+  const conflict = checks.find((c) => c.result === 'Conflict')?.message ?? ''
   return {
     profiles,
     host,
@@ -296,7 +325,9 @@ export function plan(parts: Part[], products: Product[]) {
     resources: [...resources.values()],
     addresses,
     checks,
-    conflict: checks.find((c) => c.result === 'Conflict')?.message ?? '',
+    unassigned,
+    state: !host || conflict || unassigned.length ? 'Needs attention' : 'Valid',
+    conflict,
   }
 }
 

@@ -137,7 +137,9 @@
   margin-top: 12px;
 }
 .build-card {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 16px;
   width: 100%;
   padding: 18px 68px 18px 20px;
   border: 1px solid var(--line);
@@ -147,6 +149,27 @@
   text-align: left;
   font-size: inherit;
   overflow-wrap: anywhere;
+}
+.build-card:has(.picture) {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.build-card .picture {
+  grid-row: 1 / 3;
+  aspect-ratio: 1.5;
+  border-radius: 8px;
+}
+@media (max-width: 600px) {
+  .build-card:has(.picture) {
+    grid-template-columns: 66px minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 56px 14px 14px;
+  }
+  .build-card .picture {
+    grid-row: 1;
+  }
+  .build-card .build-summary + span {
+    grid-column: 1 / -1;
+  }
 }
 .build-summary {
   display: flex;
@@ -162,7 +185,6 @@
 .build-card .build-summary + span {
   display: block;
   color: var(--dim);
-  margin-top: 4px;
 }
 .delete-build {
   position: absolute;
@@ -271,6 +293,12 @@
   grid-template-columns: 56px 1fr;
   margin: 6px 0;
   align-items: baseline;
+}
+.wiring .check-line {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+.wiring .check-line [data-result='Unassigned'] {
+  color: #ffd08b;
 }
 .check-line small {
   display: block;
@@ -444,4 +472,87 @@
 .build-options p {
   margin-top: 4px;
   color: var(--dim);
+}
+.instance-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  background: #222225;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.instance-heading label {
+  margin: 0;
+}
+.instance-heading small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.instance-names {
+  display: block;
+  margin-bottom: 4px;
+}
+.component-count {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 14px;
+}
+.lighting-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 8px;
+}
+.lighting-fields label {
+  min-width: 0;
+  margin: 0 0 8px;
+}
+.lighting-fields select {
+  width: 100%;
+}
+
+.lighting-note {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.assembly-edit .check-line {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.editable-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.editable-name strong {
+  overflow-wrap: anywhere;
+}
+.editable-name input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.editable-name strong + button {
+  padding: 6px;
+}
+.build-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ffd08b18;
+  color: #ffd08b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.build-state[data-state='Valid'] {
+  background: #8bd8b218;
+  color: #8bd8b2;
+}
+.build-summary time {
+  margin-left: auto;
 }
