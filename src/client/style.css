@@ -504,6 +504,35 @@ code[data-tag]:not([data-tag='other']) {
 .tag-options [role='option']:hover {
   background: #303035;
 }
+.category-select {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (forced-colors: none) {
+  .category-select,
+  .bench label:has(> select) {
+    position: relative;
+  }
+  .category-select select,
+  .bench select {
+    appearance: none;
+    padding-right: 36px;
+  }
+  .category-select::after,
+  .bench label:has(> select)::after {
+    content: '';
+    position: absolute;
+    right: 15px;
+    bottom: 16px;
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+}
 .filters,
 .overview .row {
   margin: 18px 0;

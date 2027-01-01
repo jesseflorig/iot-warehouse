@@ -201,9 +201,9 @@ function App() {
   }
   const dashboardTags = home ? groupedTags(active) : []
   const docs = active.flatMap((x) => x.attachments)
-  const stats: [string, string, number][] = [
+  const stats: [string, string, number, Page?][] = [
+    ['layers', 'Builds', data.builds.length, 'Workbench'],
     ['chip', 'Components', active.length],
-    ['layers', 'Versions', active.reduce((n, x) => n + x.versions.length, 0)],
     ['file', 'Attachments', docs.length],
     ['tag', 'Tags', tagCount(active)],
   ]
@@ -479,8 +479,8 @@ function App() {
           ) : home ? (
             <>
               <div className="metrics">
-                {stats.map(([icon, title, count]) => (
-                  <button key={title} onClick={() => navigate('Catalog')}>
+                {stats.map(([icon, title, count, destination = 'Catalog']) => (
+                  <button key={title} onClick={() => navigate(destination)}>
                     <span>
                       <Icon name={icon} />
                       {title}
@@ -534,16 +534,18 @@ function App() {
           ) : (
             <>
               <div className="row filters">
-                <select
-                  aria-label="Category filter"
-                  value={category}
-                  onChange={(e) => navigate(route, e.target.value, query, false, tags)}
-                >
-                  <option value="">All categories</option>
-                  {[...new Set([...groups, ...products.map((x) => x.category)])].sort().map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
+                <div className="category-select">
+                  <select
+                    aria-label="Category filter"
+                    value={category}
+                    onChange={(e) => navigate(route, e.target.value, query, false, tags)}
+                  >
+                    <option value="">All categories</option>
+                    {[...new Set([...groups, ...products.map((x) => x.category)])].sort().map((g) => (
+                      <option key={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
                 {route === 'Catalog' && (
                   <TagFilter
                     items={list}

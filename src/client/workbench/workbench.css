@@ -34,8 +34,7 @@
   background: var(--surface);
   border-radius: 12px;
 }
-.bench header > :first-child,
-.build-row > div {
+.bench header > :first-child {
   margin-right: auto;
   min-width: 0;
 }
@@ -78,29 +77,42 @@
   min-width: 0;
   flex: 1 1 95px;
 }
-@media (forced-colors: none) {
-  .bench label:has(> select) {
-    position: relative;
-  }
-  .bench select {
-    appearance: none;
-    padding-right: 36px;
-  }
-  .bench label:has(> select)::after {
-    content: '';
-    position: absolute;
-    right: 15px;
-    bottom: 16px;
-    width: 7px;
-    height: 7px;
-    border: solid currentColor;
-    border-width: 0 1.5px 1.5px 0;
-    transform: rotate(45deg);
-    pointer-events: none;
-  }
-}
-section.build-row {
+.saved-build {
+  position: relative;
   margin-top: 12px;
+}
+.build-card {
+  display: block;
+  width: 100%;
+  padding: 18px 68px 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+.build-card span {
+  display: block;
+  color: var(--dim);
+  margin-top: 4px;
+}
+.delete-build {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.delete-build:hover {
+  color: #ffa297;
 }
 .build-part {
   padding: 10px 0;
@@ -243,13 +255,17 @@ section.build-row {
 .template-specs a:hover {
   text-decoration: underline;
 }
-.pin-summary {
-  grid-column: 1/-1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.pin-heading {
+  grid-column: 1 / -1;
   border-top: 1px solid var(--line);
   padding-top: 18px;
-  margin-top: 20px;
+  margin: 20px 0 10px;
+  font-weight: 600;
+}
+.pin-summary {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
 }
 .pin-summary dt {
@@ -294,4 +310,40 @@ section.build-row {
   .pin-summary strong {
     font-size: 18px;
   }
+}
+
+.build-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 6px 0 12px;
+}
+.build-option label {
+  margin: 0;
+}
+.option-info button {
+  background: transparent;
+  border: none;
+  color: var(--dim);
+  cursor: help;
+  padding: 0 7px;
+  min-height: 30px;
+}
+.option-info button:hover,
+.option-info button:focus {
+  color: white;
+}
+.option-info [role='tooltip'] {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  width: min(100%, 340px);
+  z-index: 2;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 12px 14px;
+  border: 1px solid #48484e;
+  border-radius: 8px;
+  background: #26262a;
+  box-shadow: 0 6px 22px #0006;
 }

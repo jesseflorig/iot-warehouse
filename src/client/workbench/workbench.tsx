@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Art, Icon } from '../art/art.tsx'
 import {
   templates,
@@ -17,6 +17,40 @@ type Props = {
   products: Product[]
   builds: Build[]
   save: (draft: Build, remove: boolean) => Promise<void>
+}
+
+function OptionInfo({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId()
+  const [open, show] = useState(false)
+  return (
+    <span className="option-info" onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={id}
+        onFocus={() => show(true)}
+        onClick={() => show(true)}
+        onBlur={() => show(false)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') show(false)
+        }}
+      >
+        <Icon name="info" />
+      </button>
+      <span role="tooltip" id={id} hidden={!open}>
+        {children}
+      </span>
+    </span>
+  )
+}
+
+function InterruptInfo({ gpio }: { gpio?: string }) {
+  return (
+    <OptionInfo label="About the D12 interrupt">
+      Check to reserve D12{gpio && ' (' + gpio + ')'} for Ethernet interrupts if the SJIRQ jumper
+      is bridged. Leave unchecked for default polling with SJIRQ open.
+    </OptionInfo>
+  )
 }
 
 export function Workbench({ products, builds, save }: Props) {
@@ -127,46 +161,56 @@ export function Workbench({ products, builds, save }: Props) {
               ))}
             </div>
             {overview && (
-              <dl className="pin-summary" aria-label="Pin overview">
-                {overview.resources.length ? (
-                  pinSummary(overview.resources).map(({ state, count, detail }) => (
-                    <div key={state} data-state={state}>
-                      <dt>
-                        <strong>{count}</strong> {state}
-                      </dt>
-                      <dd>{detail || 'None'}</dd>
-                    </div>
-                  ))
-                ) : (
-                  <div>Pin mapping unavailable</div>
-                )}
-              </dl>
+              <>
+                <h3 className="pin-heading" id="pin-summary-title">
+                  Pin summary
+                </h3>
+                <dl className="pin-summary" aria-labelledby="pin-summary-title">
+                  {overview.resources.length ? (
+                    pinSummary(overview.resources).map(({ state, count, detail }) => (
+                      <div key={state} data-state={state}>
+                        <dt>
+                          <strong>{count}</strong> {state}
+                        </dt>
+                        <dd>{detail || 'None'}</dd>
+                      </div>
+                    ))
+                  ) : (
+                    <div>Pin mapping unavailable</div>
+                  )}
+                </dl>
+              </>
             )}
           </section>
         </div>
         <h2>Saved builds ({builds.length})</h2>
         {!builds.length && <p>Use the template or start a blank build to save your first plan.</p>}
         {builds.map((b) => (
-          <section className="build-row" key={b.id}>
-            <div>
-              <strong>{b.name}</strong>
-              <p>
-                {b.parts.map((p) => (find(p.id)?.name ?? p.id) + ' · rev ' + p.version).join(' / ')}
-              </p>
-            </div>
+          <div className="saved-build" key={b.id}>
             <button
+              className="build-card"
+              aria-label={'Edit build ' + b.name}
               disabled={busy}
               onClick={() => {
                 fail('')
                 edit(b)
               }}
             >
-              Edit build
+              <strong>{b.name}</strong>
+              <span>
+                {b.parts.map((p) => (find(p.id)?.name ?? p.id) + ' · rev ' + p.version).join(' / ')}
+              </span>
             </button>
-            <button disabled={busy} onClick={() => submit(b, true)}>
-              Delete build
+            <button
+              className="delete-build"
+              aria-label={'Delete build ' + b.name}
+              title="Delete build"
+              disabled={busy}
+              onClick={() => submit(b, true)}
+            >
+              <Icon name="trash" />
             </button>
-          </section>
+          </div>
         ))}
       </div>
     )
@@ -306,30 +350,45 @@ export function Workbench({ products, builds, save }: Props) {
                   </button>
                 </div>
                 {!profile.host && (layout.rail || part.externalSupply) && (
-                  <label className="inline">
-                    <input
-                      type="checkbox"
-                      checked={part.externalSupply ?? false}
-                      onChange={(e) => update({ externalSupply: e.target.checked })}
-                    />
-                    External supply
-                  </label>
+                  <div className="build-option">
+                    <label className="inline">
+                      <input
+                        type="checkbox"
+                        checked={part.externalSupply ?? false}
+                        onChange={(e) => update({ externalSupply: e.target.checked })}
+                      />
+                      External supply
+                    </label>
+                    <OptionInfo label={'About external supply for ' + p.name}>
+                      {p.id === 'poe'
+                        ? 'Leave unchecked if the host supplies 3.3 V to the Wing’s logic.'
+                        : 'Check if a separate source powers this component.'}{' '}
+                      When checked, supply voltage is unknown. Signal voltage checks still apply.
+                    </OptionInfo>
+                  </div>
                 )}
                 {optional.map(({ label, source }) => (
-                  <label className="inline" key={label}>
-                    <input
-                      type="checkbox"
-                      checked={part.optionalPins?.includes(label) ?? false}
-                      onChange={(e) =>
-                        update({
-                          optionalPins: e.target.checked
-                            ? [...(part.optionalPins ?? []), label]
-                            : (part.optionalPins ?? []).filter((x) => x !== label),
-                        })
-                      }
-                    />
-                    Use {label} · {source.value}
-                  </label>
+                  <div className="build-option" key={label}>
+                    <label className="inline">
+                      <input
+                        type="checkbox"
+                        checked={part.optionalPins?.includes(label) ?? false}
+                        onChange={(e) =>
+                          update({
+                            optionalPins: e.target.checked
+                              ? [...(part.optionalPins ?? []), label]
+                              : (part.optionalPins ?? []).filter((x) => x !== label),
+                          })
+                        }
+                      />
+                      Use {label} · {source.value}
+                    </label>
+                    {p.id === 'poe' && label === 'D12' && source.location === 'SJIRQ' && (
+                      <InterruptInfo
+                        gpio={host?.digital.find((pin) => pin.label === label)?.gpio}
+                      />
+                    )}
+                  </div>
                 ))}
                 {part.address && (!addressable || !profile.addresses.includes(part.address)) && (
                   <button type="button" onClick={() => update({ address: undefined })}>
