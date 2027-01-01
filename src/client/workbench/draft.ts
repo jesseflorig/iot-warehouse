@@ -1,5 +1,5 @@
 import { localDefaults, lightingProfile } from '../../shared/lighting.ts'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { newBuild, templates, type Build, type Part, type Template } from '../../shared/builds.ts'
 import { availableMember, type Assembly } from '../../shared/assemblies.ts'
 import { connections, plan } from '../../shared/connections.ts'
@@ -25,12 +25,64 @@ function initialBuild(id: string, builds: Build[], products: Product[]) {
   )
 }
 
-// The editor, catalog and component tabs share one draft until the active build changes.
-export function useDraft(id: string, builds: Build[], products: Product[]) {
-  const [state, setState] = useState(() => ({ id, draft: initialBuild(id, builds, products) }))
-  if (state.id !== id) setState({ id, draft: initialBuild(id, builds, products) })
-  const { draft } = state
-  const edit = (next: Build) => setState({ id, draft: next })
+function session(id: string, builds: Build[], products: Product[]) {
+  const draft = initialBuild(id, builds, products)
+  return {
+    id, draft, status: '', error: '',
+    queue: { tail: Promise.resolve(), saved: draft },
+  }
+}
+
+// Catalog and editor actions share a queue. Each write needs the previous server stamp.
+export function useDraft(
+  id: string, builds: Build[], products: Product[],
+  save: (build: Build) => Promise<Build>,
+  onSaved: (saved: Build, previousId: string) => void,
+) {
+  const [state, setState] = useState(() => session(id, builds, products))
+  if (state.id !== id) setState(session(id, builds, products))
+  const { draft, queue, error, status } = state
+  const dirty = status === 'Saving…' || !!error
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  function edit(next: Build) {
+    const change = { ...next, name: next.name.trim() || 'Untitled build' }
+    setState({ ...state, draft: change, status: 'Saving…', error: '' })
+    queue.tail = queue.tail.then(async () => {
+      const previous = queue.saved!
+      try {
+        const saved = await save({ ...change, id: previous.id, stamp: previous.stamp })
+        queue.saved = saved
+        setState((current) => {
+          if (current.queue !== queue) return current
+          const latest = current.draft === change
+          return {
+            ...current, id: saved.id,
+            draft: latest ? saved : current.draft,
+            status: latest ? 'Saved' : current.status,
+          }
+        })
+        onSaved(saved, previous.id || id)
+      } catch (e) {
+        setState((current) => current.draft === change
+          ? { ...current, status: '', error: 'Not saved. ' + (e as Error).message }
+          : current)
+      }
+    })
+  }
+
+  function sync(next: Build) {
+    queue.saved = next
+    setState((current) => current.queue === queue ? { ...current, draft: next } : current)
+  }
   const available =
     draft &&
     draft.parts.every((part) => {
@@ -93,5 +145,5 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
     return replace(parts)
   }
 
-  return { draft: available ? draft : undefined, edit, replace, add, addAssembly }
+  return { draft: available ? draft : undefined, edit, replace, add, addAssembly, sync, status, error, queue }
 }

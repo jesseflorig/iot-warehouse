@@ -294,6 +294,12 @@
   margin: 6px 0;
   align-items: baseline;
 }
+.wiring .check-line {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+.wiring .check-line [data-result='Unassigned'] {
+  color: #ffd08b;
+}
 .check-line small {
   display: block;
   font-size: 10px;
@@ -487,8 +493,12 @@
 
 .instance-names {
   display: block;
-  color: white;
   margin-bottom: 4px;
+}
+.component-count {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 14px;
 }
 .lighting-fields {
   display: grid;
@@ -510,4 +520,39 @@
 .assembly-edit .check-line {
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.editable-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.editable-name strong {
+  overflow-wrap: anywhere;
+}
+.editable-name input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.editable-name strong + button {
+  padding: 6px;
+}
+.build-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ffd08b18;
+  color: #ffd08b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.build-state[data-state='Valid'] {
+  background: #8bd8b218;
+  color: #8bd8b2;
+}
+.build-summary time {
+  margin-left: auto;
 }

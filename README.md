@@ -34,7 +34,11 @@ Try finding a light sensor in the starter catalog.
 
 ## Plan a build
 
-Open **Workbench** and select **Baseline** (Feather RP2040) or **Slim** (RP2040 Shim). Both pair the board with the Silicognition PoE-FeatherWing. Choose **Create new build** to start a copy or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
+Open **Workbench** and select **Baseline** (Feather RP2040) or **Slim** (RP2040 Shim). Both pair the board with the Silicognition PoE-FeatherWing. Choose **New Baseline build** or **New Slim build** to copy a template, or **New build** to start empty. Each action immediately creates an independent record in the local SQLite workspace. Names use the first available number for each prefix, such as **New Build 1** or **New Baseline Build 2**.
+
+Build changes save automatically, including additions from Catalog and edits that create connection conflicts. Use the pencil beside a build or assembly instance name, then **Save** (Enter) or **Cancel** (Escape).
+
+The editor and saved build list show **Needs attention** when a board is missing, a required input is unassigned or a connection conflicts. Unused board pins and disabled optional inputs are fine. **Valid** means a board is present, required connections are assigned and the planner found no conflicts. Check **Unknown** results separately before wiring.
 
 Each v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
 
@@ -44,9 +48,9 @@ Both templates assume a closed SJCS jumper and open SJIRQ jumper with polling. *
 
 On [Slim](docs/rp2040-shim.md), GP10 is the SPI clock, D10 selects Ethernet on GP21 and D12 maps to GP14. The MAC EEPROM shares GP16 and GP17.
 
-Add **Ambient Light Sensor** and **Temperature and Humidity Sensor** to a copy of **Baseline**. With the starter profiles, the BH1750 shares SDA and SCL with the Wing’s MAC EEPROM at `0x50`. Check the proposed `0x23` address against the module’s ADDR setting. The DHT22 gets the first free reviewed digital pin, normally D4 / GP6. Change it to GP10 to see the chip-select conflict, then choose a free pin to save.
+Add **Ambient Light Sensor** and **Temperature and Humidity Sensor** to a copy of **Baseline**. With the starter profiles, the BH1750 shares SDA and SCL with the Wing’s MAC EEPROM at `0x50`. Check the proposed `0x23` address against the module’s ADDR setting. The DHT22 gets the first free reviewed digital pin, normally D4 / GP6. GP10 is reserved for chip select and hidden from the GPIO selector.
 
-The map follows the selected revisions’ **Edit specifications** fields. Component numbers identify each instance. The browser and server check the same assignments. A conflict blocks saving. Unknowns allow an incomplete draft and require review before wiring.
+The map follows the selected revisions’ **Edit specifications** fields. Component numbers identify each instance. Reopen a saved build to review its connections against the current specifications.
 
 | Specification | Format used by the planner |
 | --- | --- |
@@ -68,9 +72,9 @@ From the Build Editor, choose **Add component from catalog → Assemblies**. Sel
 
 ### Trace an LED strip supply
 
-1. In **Catalog → Assemblies → Edit revision**, choose a **Dimmer power source** for each MOSFET dimmer. The global choices are **12V**, **24V** and **PoE**. PoE uses the [FeatherWing’s nominal USB output](https://silicognition.com/Products/poe-featherwing/) only when one selected Wing has a reviewed voltage. Otherwise the voltage stays unknown.
-2. Choose a distinct dimmer output for each Warm, Cool and Red channel. The dimmer’s PWM control GPIO is separate from its switched output.
-3. In **Build Editor**, leave each selector on **Assembly** to follow its default, or choose another setting for this installation. Choose **Unassigned** to clear a connection. Each use of an assembly resolves its own dimmers.
+1. In **Catalog → Assemblies → Edit revision**, choose a **Load power input (VIN)** for each MOSFET dimmer. The global choices are **12V**, **24V** and **PoE**. PoE uses the [FeatherWing’s nominal USB output](https://silicognition.com/Products/poe-featherwing/) only when one selected Wing has a reviewed voltage. Otherwise the voltage stays unknown.
+2. Connect each strip input (**Warm**, **Cool** or **Red**) to a distinct dimmer output. In **Build Editor**, assign each **PWM signal input (PWM/CTRL)** to a separate PWM-capable development board GPIO. The GPIO controls brightness. VIN supplies the strip through the dimmer.
+3. In **Build Editor**, leave each inherited selector on **Assembly** to follow its default, or choose another setting for this installation. Choose **Unassigned** to clear a connection. Each use of an assembly resolves its own dimmers.
 4. Review **Connection checks** for the selected source → dimmer → channel. The planner assumes a switched DC load with no voltage conversion. It checks the strip and dimmer voltage ratings separately. The starter dimmer rating is unreviewed. A strip voltage match does not verify current capacity, GPIO PWM capability, actual wiring or electrical safety.
 
 ## Add a component

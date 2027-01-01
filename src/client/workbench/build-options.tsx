@@ -17,16 +17,19 @@ export function BuildOptions({ profile }: { profile: Profile }) {
   const { product, addresses } = profile
   const options: [string, string][] = []
   if (profile.lighting.dimmer)
-    options.push(['Dimmer power source', 'Select 12V, 24V or PoE for the switched load.'])
+    options.push(
+      ['Load power input (VIN)', 'Select 12V, 24V or PoE. The switched output feeds the strip at the supply voltage.'],
+      ['PWM signal input (PWM/CTRL)', 'Choose a PWM-capable development board GPIO to control brightness.'],
+    )
   for (const channel of profile.lighting.channels)
     options.push([
-      channel + ' dimmer output',
-      'Choose a PWM dimmer to trace the strip supply voltage.',
+      channel + ' input',
+      'Choose the dimmer output that feeds this strip input.',
     ])
   if (addressable && addresses.length > 1)
     options.push(['I²C address', 'Choose ' + addresses.join(' or ') + ' to match the module.'])
-  if (gpio)
-    options.push(['Exclusive GPIO', 'Reserve a digital pin on the host or leave it unassigned.'])
+  if (gpio && !profile.lighting.dimmer)
+    options.push(['Exclusive GPIO', 'Assign a free digital pin on the development board.'])
   if (externalSupply)
     options.push([
       'External supply',

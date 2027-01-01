@@ -21,6 +21,7 @@ type Props = {
   clearQuery: () => void
   cover: (p: Product, revision: string) => ReactNode
   builds: Build[]
+  draft?: Build
   save: (a: Assembly, fork: boolean) => Promise<Assembly>
   add?: (a: Assembly, name: string) => boolean
 }
@@ -29,6 +30,7 @@ export function Assemblies({
   products,
   assemblies,
   builds,
+  draft,
   query,
   clearQuery,
   cover,
@@ -40,7 +42,6 @@ export function Assemblies({
   const [selected, select] = useState<Record<string, number>>({})
   const [names, rename] = useState<Record<string, string>>({})
   const [notice, notify] = useState('')
-  const [added, setAdded] = useState<Record<string, number>>({})
   const find = (m: Member) => products.find((p) => p.id === m.id)
   const term = query.trim().toLowerCase()
   const groups = new Map<string, Assembly[]>()
@@ -51,7 +52,7 @@ export function Assemblies({
   }
   function matches(a: Assembly) {
     const uses = builds.flatMap((b) => instanceNames(b.parts, a))
-    return [a.name, ...uses, ...a.members.flatMap((m) => [m.role, find(m)?.name, find(m)?.model])]
+    return [a.name, ...uses, ...instanceNames(draft?.parts ?? [], a), ...a.members.flatMap((m) => [m.role, find(m)?.name, find(m)?.model])]
       .join(' ')
       .toLowerCase()
       .includes(term)
@@ -86,7 +87,10 @@ export function Assemblies({
         {results.map((a) => {
           const key = a.id + ':' + a.revision
           const revisions = groups.get(a.id)!
-          const uses = builds.filter((b) => b.parts.some((p) => linkedTo(p.link, a)))
+          const assigned = instanceNames(draft?.parts ?? [], a)
+          const uses = builds.filter(
+            (b) => b.id !== draft?.id && b.parts.some((p) => linkedTo(p.link, a)),
+          )
           const ready = a.members.every((m) => availableMember(m, products))
           return (
             <section className="assembly" key={a.id}>
@@ -148,14 +152,14 @@ export function Assemblies({
                             ? m.lighting?.supply || 'Supply unassigned'
                             : device?.channels.length
                               ? !Object.values(m.lighting?.channels ?? {}).some(Boolean) &&
-                                'Outputs unassigned'
+                                'Inputs unassigned'
                               : m.externalSupply && 'External supply',
                           ...Object.entries(m.lighting?.channels ?? {}).flatMap(
                             ([channel, target]) => {
                               const index = a.members.findIndex((d) => d.key === target)
                               return index < 0
                                 ? []
-                                : [lightingName(a.members[index], index) + ' → ' + channel]
+                                : [lightingName(a.members[index], index) + ' → ' + channel + ' input']
                             },
                           ),
                           !availableMember(m, products) && 'Unavailable',
@@ -185,13 +189,14 @@ export function Assemblies({
                       if (add(a, names[key]?.trim() || a.name)) {
                         rename({ ...names, [key]: '' })
                         notify('')
-                        setAdded({ ...added, [key]: (added[key] ?? 0) + 1 })
                       }
                     }}
                   >
                     <Icon name="plus" /> Add to build
                   </button>
-                  {!!added[key] && <small role="status">Added ×{added[key]}</small>}
+                  {assigned.length > 0 && (
+                    <small role="status">Added ×{assigned.length} · {assigned.join(', ')}</small>
+                  )}
                 </div>
               )}
             </section>

@@ -226,3 +226,17 @@ test('quick-add migration keeps name-only edits on the same revision', () => {
     w.close()
   }
 })
+
+test('an existing build conflict does not block a linked role rename', () => {
+  const w = warehouse(mkdtempSync(join(tmpdir(), 'assembly-rename-')))
+  const a = w.saveAssembly(sample()).saved
+  const b = w.createBuild('Baseline')
+  b.parts.push(...instance(a, 'Door', ['GP10', 'GP6']))
+  w.saveBuild(b)
+  a.members[0].role = 'Entry'
+  w.saveAssembly(a)
+  const [updated] = w.builds()
+  assert.equal(updated.parts[2].role, 'Entry')
+  assert.equal(updated.parts[2].pin, 'GP10')
+  w.close()
+})

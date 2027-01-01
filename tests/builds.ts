@@ -45,16 +45,24 @@ test('baseline copies retain pinned revisions and edits independently across res
   w.close()
 })
 
+function savedConflict(w: ReturnType<typeof warehouse>, b: ReturnType<typeof newBuild>, pattern: RegExp) {
+  const saved = w.saveBuild(b)
+  assert.deepEqual(w.builds()[0], saved)
+  const layout = plan(saved.parts, w.catalog().products)
+  assert.match(layout.conflict, pattern)
+  assert.equal(layout.state, 'Needs attention')
+}
+
 test('exclusive pins follow the Wing and other assigned parts', () => {
   const w = warehouse(temp())
   const b = newBuild('Baseline')
   b.name = 'Bench'
   b.parts.push({ id: 'dht', version: '1', pin: 'GP10' })
-  assert.throws(() => w.saveBuild(b), /GP10/)
+  savedConflict(w, b, /GP10/)
   b.parts[2].pin = 'GP12'
   w.saveBuild(b)
   b.parts.push({ id: 'bh1750', version: '1', pin: 'GP12' })
-  assert.throws(() => w.saveBuild(b), /GP12/)
+  savedConflict(w, b, /GP12/)
   b.parts[3].pin = 'GP10'
   b.parts.splice(1, 1)
   w.saveBuild(b)
@@ -69,7 +77,7 @@ test('build references prevent dangling revisions and permit archived builds to 
   const w = warehouse(temp())
   const b = newBuild('Baseline')
   b.name = 'Saved'
-  assert.throws(() => w.saveBuild({ ...b, parts: [] }), /component/)
+  assert.deepEqual(w.saveBuild({ ...b, parts: [] }).parts, [])
   assert.throws(
     () => w.saveBuild({ ...b, parts: [{ ...b.parts[0], version: 'unknown' }] }),
     /revision/,
@@ -111,9 +119,9 @@ test('sensor address choices share hardware lines and survive a restart', () => 
     )
   assert.equal(map.resources.find((r) => r.gpio === 'GP6')?.uses[0].part, 3)
   b.parts.push({ ...b.parts[2] })
-  assert.throws(() => w.saveBuild(b), /0x23 already used/)
+  savedConflict(w, b, /0x23 already used/)
   b.parts[4].address = '0x50'
-  assert.throws(() => w.saveBuild(b), /address listed/)
+  savedConflict(w, b, /address listed/)
   b.parts[4].address = '0x5C'
   w.saveBuild(b)
   w.close()
@@ -146,17 +154,17 @@ test('a different board revision maps fixed pins through its own header and alia
   assert.equal(preview().resources.filter((r) => r.gpio === 'GP21').length, 1)
   assert.deepEqual(preview().digital, ['GP21', 'GP12'])
   b.parts.push({ id: 'dht', version: '1', pin: 'GP21' })
-  assert.throws(() => w.saveBuild(b), /GP21/)
+  savedConflict(w, b, /GP21/)
   b.parts[2].pin = 'GP12'
   w.saveBuild(b)
   b.parts[1].optionalPins = ['D12']
-  assert.throws(() => w.saveBuild(b), /GP12/)
+  savedConflict(w, b, /GP12/)
   b.parts[1].optionalPins = ['D9']
-  assert.throws(() => w.saveBuild(b), /Optional pin/)
+  savedConflict(w, b, /Optional pin/)
   b.parts[1].optionalPins = []
   await w.save({ ...host, technical: [] })
   assert.equal(preview().resources.length, 0)
-  assert.throws(() => w.saveBuild(b), /Unavailable manual/)
+  savedConflict(w, b, /Unavailable manual/)
   w.close()
 })
 
@@ -261,7 +269,7 @@ test('Slim pins the Shim and Wing independently and resolves their shared header
   b.parts[1].optionalPins = ['D12']
   assert.ok(!mapping().free.includes('GP14'))
   b.parts.push({ id: 'dht', version: '1', pin: 'GP21' })
-  assert.throws(() => w.saveBuild(b), /GP21/)
+  savedConflict(w, b, /GP21/)
   b.parts[2].pin = 'GP6'
   w.saveBuild(b)
   w.close()
@@ -269,5 +277,59 @@ test('Slim pins the Shim and Wing independently and resolves their shared header
   assert.deepEqual(w.builds()[0].parts, b.parts)
   assert.equal(newBuild('Slim').parts.length, 2)
   assert.equal(newBuild('Baseline').parts[0].id, 'feather')
+  w.close()
+})
+
+test('autosave returns the committed version even when naming or clearing an empty build', () => {
+  const w = warehouse(temp())
+  const first = w.saveBuild({ ...newBuild(), name: 'Galley' })
+  assert.deepEqual(first, w.builds()[0])
+  const second = w.saveBuild({ ...first, parts: newBuild('Baseline').parts })
+  assert.equal(second.id, first.id)
+  assert.ok(second.stamp > first.stamp)
+  assert.throws(() => w.saveBuild(first), /changed/)
+  const empty = w.saveBuild({ ...second, parts: [] })
+  assert.deepEqual(w.builds(), [empty])
+  w.close()
+})
+
+test('creation immediately saves numbered blank and template builds independently', () => {
+  const root = temp()
+  let w = warehouse(root)
+  const blank = w.createBuild()
+  const first = w.createBuild('Baseline')
+  const second = w.createBuild('Baseline')
+  const slim = w.createBuild('Slim')
+  assert.deepEqual([blank, first, second, slim].map((b) => b.name),
+    ['New Build 1', 'New Baseline Build 1', 'New Baseline Build 2', 'New Slim Build 1'])
+  assert.throws(() => w.createBuild('Unknown' as 'Slim'), /template/)
+  w.close()
+  w = warehouse(root)
+  assert.deepEqual(w.builds(), [slim, second, first, blank])
+  assert.equal(plan(blank.parts, w.catalog().products).state, 'Needs attention')
+  for (const b of [first, second, slim]) {
+    const layout = plan(b.parts, w.catalog().products)
+    assert.equal(layout.state, 'Valid')
+    assert.ok(layout.checks.some((c) => c.result === 'Unknown'))
+  }
+  w.close()
+})
+
+test('only missing required signals need attention, not unused board pins or optional inputs', () => {
+  const w = warehouse(temp())
+  const products = w.catalog().products
+  const { parts } = newBuild('Baseline')
+  const layout = () => plan(parts, products)
+  assert.ok(layout().free.length)
+  assert.equal(layout().state, 'Valid')
+  parts.push({ id: 'dht', version: '1', pin: '' })
+  assert.equal(layout().state, 'Needs attention')
+  assert.deepEqual(layout().unassigned.map((c) => c.part), [2])
+  assert.equal(layout().conflict, '')
+  parts[2].pin = 'GP6'
+  assert.equal(layout().state, 'Valid')
+  parts[2].pin = ''
+  products.find((p) => p.id === 'dht')!.technical![0].specs.find((s) => s.key === 'Digital bus')!.optional = true
+  assert.equal(layout().state, 'Valid')
   w.close()
 })

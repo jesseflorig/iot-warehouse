@@ -61,11 +61,6 @@ export function App() {
   }
   useEffect(() => {
     refresh().catch((e) => fail(e.message))
-    function restore() {
-      setView(readView(new URL(location.href)))
-    }
-    window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
   }, [])
   // A hot update can retain a catalog loaded before assemblies had revisions.
   const missingRevisions = data.assemblies.some((a) => !Number.isInteger(a.revision))
@@ -78,8 +73,23 @@ export function App() {
   const route = p ? (p.archived ? 'Archive' : 'Catalog') : view.route
   const version = p?.versions.includes(view.version) ? view.version : p ? latest(p) : ''
   const buildId = route === 'Workbench' ? id : view.build
-  const { draft, edit: editBuild, replace, add, addAssembly } = useDraft(
+  const {
+    draft, edit: editBuild, replace, add, addAssembly, sync, status: saveStatus, error: saveError, queue,
+  } = useDraft(
     loaded && buildId ? buildId : '', data.builds, products,
+    (build) => api('/build', build),
+    (saved, previousId) => {
+      setData((data) => ({
+        ...data, builds: [saved, ...data.builds.filter((b) => b.id !== saved.id)],
+      }))
+      if (previousId === saved.id) return
+      const current = readView(new URL(location.href))
+      const editor = current.route === 'Workbench'
+      if ((editor ? current.id : current.build) !== previousId) return
+      const next = editor ? { ...current, id: saved.id } : { ...current, build: saved.id }
+      history.replaceState(null, '', href(next))
+      setView(next)
+    },
   )
   const buildLabel = !loaded ? 'Loading build…' : draft ? draft.name.trim() || 'Untitled build' : 'Build unavailable'
   const bench: View = {
@@ -109,9 +119,25 @@ export function App() {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   )
+  function canLeave(next: View) {
+    if (!draft || (next.route === 'Workbench' ? next.id : next.build) === buildId) return true
+    if (saveStatus === 'Saving…') return false
+    return !saveError || confirm('Leave this build and discard unsaved changes?')
+  }
+  useEffect(() => {
+    function restore() {
+      const next = readView(new URL(location.href))
+      if (canLeave(next)) setView(next)
+      else history.pushState(null, '', href(view))
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [view, draft, saveError, saveStatus])
+
   function visit(next: View, replace = false) {
     const url = href(next)
     if (url === location.pathname + location.search) return
+    if (!canLeave(next)) return
     if (replace) history.replaceState(null, '', url)
     else history.pushState(null, '', url)
     setView(next)
@@ -374,6 +400,13 @@ export function App() {
         </div>
         <article>
           {error && <p role="alert">{error}</p>}
+          {draft && saveError && (
+            <p role="alert">
+              {saveError}
+              <button onClick={() => editBuild(draft)}>Retry</button>
+            </p>
+          )}
+          {view.build && saveStatus && <small role="status">{saveStatus}</small>}
           {view.build && (
             <div className="back-to-editor">{viewLink('Back to Build Editor', editorView)}</div>
           )}
@@ -406,7 +439,8 @@ export function App() {
           {loaded && route === 'Workbench' && (
             <Workbench
               cover={cover}
-              key={id}
+              key={id ? 'editor' : 'list'}
+              status={saveStatus}
               buildId={id}
               draft={draft}
               edit={editBuild}
@@ -428,8 +462,13 @@ export function App() {
               products={products}
               builds={data.builds}
               assemblies={data.assemblies}
-              save={async (draft, remove) => {
-                await api(remove ? '/delete-build' : '/build', draft)
+              create={async (template) => {
+                const saved: Build = await api('/create-build', { template })
+                setData((data) => ({ ...data, builds: [saved, ...data.builds] }))
+                return saved.id
+              }}
+              remove={async (draft) => {
+                await api('/delete-build', draft)
                 await refresh()
               }}
             />
@@ -654,13 +693,16 @@ export function App() {
               query={query}
               clearQuery={() => visit({ ...view, query: '' }, true)}
               cover={cover}
+              draft={draft ?? undefined}
               add={draft ? addAssembly : undefined}
               save={async (assembly, fork) => {
+                await queue.tail
+                const active = queue.saved
                 const { saved, updates } = await api('/assembly', { ...assembly, fork })
-                if (draft) {
+                if (draft && active) {
                   const update = updates.find((u: { id: string; before: number }) =>
-                    u.id === draft.id && u.before === draft.stamp)
-                  editBuild({ ...draft, stamp: update?.stamp ?? draft.stamp, parts: syncAssembly(draft.parts, saved) })
+                    u.id === active.id && u.before === active.stamp)
+                  sync({ ...draft, id: active.id, stamp: update?.stamp ?? active.stamp, parts: syncAssembly(draft.parts, saved) })
                 }
                 await refresh()
                 if (query) visit({ ...view, query: '' }, true)

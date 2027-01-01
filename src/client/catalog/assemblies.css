@@ -55,12 +55,25 @@
 .assembly > p {
   margin: 8px 0;
 }
-.assembly-add {
+.assembly-add.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
+}
+.assembly-add [role='status'] {
+  overflow-wrap: anywhere;
+  grid-column: 1 / -1;
+}
+@media (max-width: 440px) {
+  .assembly-add.row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .assembly-add button {
+    justify-content: center;
+  }
 }
 .assembly-add label {
   min-width: 0;
-  flex: 1 1 160px;
   margin: 0;
 }
 .assembly select:disabled {

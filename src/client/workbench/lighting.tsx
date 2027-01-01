@@ -40,7 +40,7 @@ export function LightingFields({
     <div className="lighting-fields">
       {dimmer && (
         <label>
-          Dimmer power source
+          Load power input (VIN)
           <select
             value={local?.supply ?? (inherited ? 'default' : '')}
             onChange={(e) =>
@@ -67,7 +67,7 @@ export function LightingFields({
         const value = local?.channels?.[channel]
         return (
           <label key={channel}>
-            {channel} dimmer output
+            {channel} input
             <select
               value={value ?? (inherited ? 'default' : '')}
               onChange={(e) => {
@@ -95,7 +95,7 @@ export function LightingFields({
           </label>
         )
       })}
-      {!!channels.length && !options.length && <p>Add a PWM dimmer to assign an output.</p>}
+      {!!channels.length && !options.length && <p>Add a PWM dimmer to connect the strip inputs.</p>}
     </div>
   )
 }

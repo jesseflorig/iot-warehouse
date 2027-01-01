@@ -43,23 +43,23 @@ test('strip voltage is traced through the selected dimmer, separately from contr
   assert.ok(!path('24V').some((c) => c.part === 1 && c.result === 'Pass'))
 })
 
-test('server rejects invalid sources, stale outputs and two independent channels on one dimmer', () => {
+test('builds retain wiring conflicts while malformed supply values are rejected', () => {
   const w = warehouse(mkdtempSync(join(tmpdir(), 'light-')))
   const b = { ...newBuild('Baseline'), name: 'Test' }
   b.parts.push(...circuit('12V'))
-  assert.throws(() => w.saveBuild(b), /requires 24 V/)
+  assert.match(plan(w.saveBuild(b).parts, w.catalog().products).conflict, /requires 24 V/)
   b.parts[2].lighting = { supply: 'invalid' as Supply }
   assert.throws(() => w.saveBuild(b), /Invalid dimmer supply/)
   b.parts[2].lighting = { supply: '24V' }
   b.parts[3].lighting = { channels: { Red: 'missing' } }
-  assert.throws(() => w.saveBuild(b), /unavailable/)
+  assert.match(plan(w.saveBuild(b).parts, w.catalog().products).conflict, /unavailable/)
   b.parts[3] = {
     id: 'sunwave',
     version: '1',
     pin: '',
     lighting: { channels: { Warm: 'driver', Cool: 'driver' } },
   }
-  assert.throws(() => w.saveBuild(b), /already assigned/)
+  assert.match(plan(w.saveBuild(b).parts, w.catalog().products).conflict, /already assigned/)
   b.parts[3].lighting = { channels: { Cool: 'driver' } }
   w.saveBuild(b)
   assert.equal(w.builds()[0].parts[3].lighting?.channels?.Cool, 'driver')
@@ -107,4 +107,32 @@ test('linked assembly routes stay local and build overrides survive edits and re
   assert.equal(effectiveLighting(parts[6]).channels.Red, 'Entry/' + driver)
   assert.equal(effectiveLighting(parts[11]).channels.Red, 'Galley/' + driver)
   w.close()
+})
+
+test('a board GPIO drives PWM/CTRL independently of the switched 24 V supply', () => {
+  const products = seed()
+  const parts = [...newBuild('Baseline').parts, ...circuit('24V')]
+  const layout = () => plan(parts, products)
+  assert.ok(layout().checks.some((c) => c.message.includes('PWM/CTRL · no development board')))
+  parts[2].pin = 'GP10'
+  assert.match(layout().conflict, /already reserved/)
+  parts[2].pin = 'GP6'
+  const { checks, resources } = layout()
+  assert.equal(resources.find((r) => r.gpio === 'GP6')?.uses[0].role, 'PWM/CTRL')
+  assert.ok(checks.some((c) => c.part === 2 && c.message.includes('GP6 → PWM/CTRL')))
+  assert.ok(!checks.some((c) => c.part === 2 && c.message.includes('host input')))
+  assert.ok(checks.some((c) => c.part === 3 && c.result === 'Pass' && c.message.includes('24 V')))
+})
+
+test('a complete strip power path still needs the dimmer control pin', () => {
+  const products = seed()
+  const parts = [...newBuild('Baseline').parts, ...circuit('24V')]
+  const layout = () => plan(parts, products)
+  assert.equal(layout().state, 'Needs attention')
+  assert.match(layout().unassigned[0].message, /PWM/)
+  parts[2].pin = 'GP6'
+  assert.equal(layout().state, 'Valid')
+  parts[3].lighting = undefined
+  assert.equal(layout().state, 'Needs attention')
+  assert.match(layout().unassigned[0].message, /Red input/)
 })

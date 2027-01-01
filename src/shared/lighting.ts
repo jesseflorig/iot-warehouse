@@ -121,6 +121,7 @@ export function lightingChecks(parts: Part[], profiles: Profile[]): Check[] {
       checks.push({
         part: i,
         result: 'Unknown',
+        unassigned: !source,
         message: source
           ? 'PoE · no unique reviewed DC output in this build.'
           : 'Choose a dimmer power source.',
@@ -130,14 +131,16 @@ export function lightingChecks(parts: Part[], profiles: Profile[]): Check[] {
   for (const [i, part] of parts.entries()) {
     const routing = effectiveLighting(part)
     for (const channel of profiles[i].lighting.channels) {
+      const input = channel + ' input'
       const target = routing.channels[channel]
       const dimmer = target && sources.get(target)
       if (typeof dimmer !== 'number') {
         checks.push({
           part: i,
           result: target ? 'Conflict' : 'Unknown',
+          unassigned: !target,
           message:
-            channel +
+            input +
             (target ? ' · selected dimmer is unavailable.' : ' · choose a dimmer output.'),
         })
         continue
@@ -146,14 +149,14 @@ export function lightingChecks(parts: Part[], profiles: Profile[]): Check[] {
         checks.push({
           part: i,
           result: 'Conflict',
-          message: channel + ' · dimmer #' + (dimmer + 1) + ' is already assigned.',
+          message: input + ' · dimmer #' + (dimmer + 1) + ' is already assigned.',
         })
         continue
       }
       assigned.add(dimmer)
       const power = effectiveLighting(parts[dimmer]).supply
       const volts = power && voltage(power, profiles)
-      const path = ' → ' + lightingName(parts[dimmer], dimmer) + ' → ' + channel
+      const path = ' → ' + lightingName(parts[dimmer], dimmer) + ' → ' + input
       if (!volts) {
         checks.push({
           part: i,
@@ -169,13 +172,13 @@ export function lightingChecks(parts: Part[], profiles: Profile[]): Check[] {
         checks.push({
           part: i,
           result: 'Unknown',
-          message: channel + ' · dimmer voltage rating unverified.',
+          message: input + ' · dimmer voltage rating unverified.',
         })
       } else if (volts < driver.min || volts > driver.max) {
         checks.push({
           part: i,
           result: 'Conflict',
-          message: channel + ' · outside dimmer range ' + driver.label + '.',
+          message: input + ' · outside dimmer range ' + driver.label + '.',
         })
       }
     }
