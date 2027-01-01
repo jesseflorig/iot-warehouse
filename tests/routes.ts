@@ -12,7 +12,7 @@ test('detail URLs round-trip the selection and the filtered gallery', () => {
     version: 'B + C/2',
     category: 'Sensors / Light',
     query: 'A&B #1',
-    tags: ['I²C','LED strip'],
+    tags: ['I²C', 'LED strip'],
   }
   assert.match(href(detail), /[?]version=/)
   assert.deepEqual(parse(href(detail)), detail)
@@ -27,13 +27,23 @@ test('only known navigation paths receive the application shell', () => {
     '/catalog',
     '/archive',
     '/workbench',
+    '/workbench/build-editor/build-123',
+    '/workbench/build-editor/new',
+    '/workbench/build-editor/slim',
     '/archive/part-1/photographs',
     '/catalog/feather',
   ]) {
     assert.ok(appPath.test(path))
     assert.equal(href(parse(path)), path)
   }
-  for (const path of ['/api', '/image/abc', '/catalog/../files', '/archive/p/other', '/workbench/part']) {
+  for (const path of [
+    '/api',
+    '/image/abc',
+    '/catalog/../files',
+    '/archive/p/other',
+    '/workbench/part',
+    '/workbench/build-editor/a/documents',
+  ]) {
     assert.ok(!appPath.test(path))
   }
 })

@@ -43,6 +43,7 @@ function App() {
     versions: [],
     builds: [],
   })
+  const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState(() => readView(new URL(location.href)))
   const { id, tab, category, query, tags } = view
   const [edit, editor] = useState<Edit>()
@@ -50,6 +51,7 @@ function App() {
   const [collapsed, toggle] = useState(() => localStorage.getItem('sidebar') === 'collapsed')
   async function refresh() {
     setData(await api())
+    setLoaded(true)
     fail('')
   }
   useEffect(() => {
@@ -62,7 +64,7 @@ function App() {
   }, [])
   const { products, versions } = data
   const active = products.filter((p) => !p.archived)
-  const p = products.find((item) => item.id === id)
+  const p = view.route === 'Workbench' ? undefined : products.find((item) => item.id === id)
   const route = p ? (p.archived ? 'Archive' : 'Catalog') : view.route
   const version = p?.versions.includes(view.version) ? view.version : p ? latest(p) : ''
   const home = route === 'Dashboard'
@@ -259,7 +261,13 @@ function App() {
                 <span aria-hidden="true">/</span>
               </>
             )}
-            {p ? (
+            {route === 'Workbench' && id ? (
+              <>
+                {crumb('Workbench', { ...view, id: '' })}
+                <span aria-hidden="true">/</span>
+                <b aria-current="page">Build Editor</b>
+              </>
+            ) : p ? (
               <>
                 {crumb(route, { ...view, route, id: '', version: '', tab: 'Overview' })}
                 <span aria-hidden="true">/</span>
@@ -467,8 +475,16 @@ function App() {
                 </>
               )}
             </>
+          ) : route === 'Workbench' && !loaded ? (
+            !error && <p>Loading Workbench…</p>
           ) : route === 'Workbench' ? (
             <Workbench
+              key={id}
+              buildId={id}
+              openBuild={(nextId) => {
+                visit({ ...view, id: nextId })
+                window.scrollTo(0, 0)
+              }}
               products={products}
               builds={data.builds}
               save={async (draft, remove) => {
@@ -541,9 +557,11 @@ function App() {
                     onChange={(e) => navigate(route, e.target.value, query, false, tags)}
                   >
                     <option value="">All categories</option>
-                    {[...new Set([...groups, ...products.map((x) => x.category)])].sort().map((g) => (
-                      <option key={g}>{g}</option>
-                    ))}
+                    {[...new Set([...groups, ...products.map((x) => x.category)])]
+                      .sort()
+                      .map((g) => (
+                        <option key={g}>{g}</option>
+                      ))}
                   </select>
                 </div>
                 {route === 'Catalog' && (

@@ -14,13 +14,15 @@ export type View = {
 }
 
 export const appPath =
-  /^\/(?:(catalog|archive|workbench(?=\/?$))(?:\/([\w-]+)(?:\/(photographs|documents))?)?\/?)?$/
+  /^\/(?:(?:(catalog|archive)(?:\/([\w-]+)(?:\/(photographs|documents))?)?|(workbench)(?:\/build-editor\/([\w-]+))?)\/?)?$/
 
 export function readView(url: URL): View {
-  const [, section, id = '', tab] = appPath.exec(url.pathname) ?? []
+  const [, section, id = '', tab, workbench, buildId] = appPath.exec(url.pathname) ?? []
   return {
-    route: pages.find((page) => page.toLowerCase() === section) ?? 'Dashboard',
-    id,
+    route: workbench
+      ? 'Workbench'
+      : (pages.find((page) => page.toLowerCase() === section) ?? 'Dashboard'),
+    id: buildId ?? id,
     tab: tabs.find((name) => name.toLowerCase() === tab) ?? 'Overview',
     version: id ? (url.searchParams.get('version') ?? url.searchParams.get('revision') ?? '') : '',
     tags: section === 'catalog' ? uniqueTags(url.searchParams.getAll('tag')) : [],
@@ -31,6 +33,8 @@ export function readView(url: URL): View {
 
 export function href(view: View) {
   if (view.route === 'Dashboard') return '/'
+  if (view.route === 'Workbench')
+    return view.id ? '/workbench/build-editor/' + view.id : '/workbench'
   let path = '/' + view.route.toLowerCase()
   const params = new URLSearchParams()
   if (view.id) {

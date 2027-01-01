@@ -14,6 +14,8 @@ import type { Product } from '../../shared/model.ts'
 import './workbench.css'
 
 type Props = {
+  buildId: string
+  openBuild: (id: string) => void
   products: Product[]
   builds: Build[]
   save: (draft: Build, remove: boolean) => Promise<void>
@@ -47,14 +49,21 @@ function OptionInfo({ label, children }: { label: string; children: ReactNode })
 function InterruptInfo({ gpio }: { gpio?: string }) {
   return (
     <OptionInfo label="About the D12 interrupt">
-      Check to reserve D12{gpio && ' (' + gpio + ')'} for Ethernet interrupts if the SJIRQ jumper
-      is bridged. Leave unchecked for default polling with SJIRQ open.
+      Check to reserve D12{gpio && ' (' + gpio + ')'} for Ethernet interrupts if the SJIRQ jumper is
+      bridged. Leave unchecked for default polling with SJIRQ open.
     </OptionInfo>
   )
 }
 
-export function Workbench({ products, builds, save }: Props) {
-  const [draft, edit] = useState<Build>()
+export function Workbench({ products, builds, save, buildId, openBuild }: Props) {
+  const [draft, edit] = useState<Build | undefined>(() => {
+    if (!buildId) return
+    if (buildId === 'new') return newBuild()
+    const preset = (Object.keys(templates) as Template[]).find(
+      (key) => key.toLowerCase() === buildId,
+    )
+    return preset ? newBuild(preset) : builds.find((b) => b.id === buildId)
+  })
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const find = (id: string) => products.find((p) => p.id === id)
@@ -79,7 +88,7 @@ export function Workbench({ products, builds, save }: Props) {
     fail('')
     try {
       await save(build, remove)
-      edit(undefined)
+      if (!remove) openBuild('')
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -87,6 +96,21 @@ export function Workbench({ products, builds, save }: Props) {
     }
   }
   const message = error && <p role="alert">{error}</p>
+  if (
+    buildId &&
+    (!draft ||
+      draft.parts.some((part) => {
+        const product = find(part.id)
+        return !product?.versions.includes(part.version) || (!draft.id && product.archived)
+      }))
+  )
+    return (
+      <div className="bench">
+        <h1>Build Editor</h1>
+        <p role="alert">This build or template is unavailable in this workspace.</p>
+        <button onClick={() => openBuild('')}>Back to Workbench</button>
+      </div>
+    )
   if (!draft)
     return (
       <div className="bench">
@@ -99,7 +123,7 @@ export function Workbench({ products, builds, save }: Props) {
             disabled={busy}
             onClick={() => {
               fail('')
-              edit(newBuild())
+              openBuild('new')
             }}
           >
             <Icon name="plus" />
@@ -136,7 +160,7 @@ export function Workbench({ products, builds, save }: Props) {
                 disabled={!!missing.length || busy}
                 onClick={() => {
                   fail('')
-                  edit(template)
+                  openBuild(selected.toLowerCase())
                 }}
               >
                 <Icon name="plus" />
@@ -193,7 +217,7 @@ export function Workbench({ products, builds, save }: Props) {
               disabled={busy}
               onClick={() => {
                 fail('')
-                edit(b)
+                openBuild(b.id)
               }}
             >
               <strong>{b.name}</strong>
@@ -236,12 +260,12 @@ export function Workbench({ products, builds, save }: Props) {
       }}
     >
       <header>
-        <h1>{draft.id ? 'Edit build' : 'New build'}</h1>
+        <h1>Build Editor</h1>
         <button
           type="button"
           disabled={busy}
           onClick={() => {
-            edit(undefined)
+            openBuild('')
             fail('')
           }}
         >
