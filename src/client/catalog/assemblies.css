@@ -15,10 +15,6 @@
 .assembly header {
   margin-bottom: 12px;
 }
-.assembly header select:disabled {
-  color: var(--dim);
-  cursor: default;
-}
 .assembly-member,
 .assembly-edit {
   border-top: 1px solid var(--line);
@@ -35,7 +31,7 @@
   border-radius: 7px;
 }
 .assembly-member p,
-.part-origin {
+.part-role {
   font-size: 12px;
   margin-top: 3px;
 }

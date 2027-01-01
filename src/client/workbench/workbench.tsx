@@ -7,7 +7,6 @@ import {
   type Build,
   type Part,
 } from '../../shared/builds.ts'
-import type { Assembly } from '../../shared/assemblies.ts'
 import { plan, pinSummary } from '../../shared/connections.ts'
 import { buildOptions } from './build-options.tsx'
 import { Wiring } from './wiring.tsx'
@@ -17,7 +16,6 @@ import './workbench.css'
 const updatedAt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Props = {
-  assemblies: Assembly[]
   draft?: Build
   edit: (next: Build) => void
   replaceParts: (parts: Part[]) => boolean
@@ -67,7 +65,7 @@ function InterruptInfo({ gpio }: { gpio?: string }) {
 
 export function Workbench({
   cover, componentLink, products, builds, save, buildId, openBuild,
-  draft, edit, replaceParts, openCatalog, assemblies,
+  draft, edit, replaceParts, openCatalog,
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
@@ -294,10 +292,6 @@ export function Workbench({
           <h2>Components ({parts.length})</h2>
           {parts.map((part, i) => {
             const p = find(part.id)!
-            const source = part.source
-            const origin = source && assemblies.find(
-              (a) => a.id === source.assembly && a.revision === source.revision,
-            )
             const profile = layout.profiles[i]
             const { optional, addressable, gpio, externalSupply } = buildOptions(profile)
             const update = (change: Partial<Part>) =>
@@ -311,12 +305,7 @@ export function Workbench({
                       {componentLink(p, part.version)} · #{i + 1}
                       {p.archived ? ' (archived)' : ''}
                     </strong>
-                    {origin && source && (
-                      <p className="part-origin">
-                        {[origin.name, 'rev ' + origin.revision, origin.members[source.member]?.role]
-                          .filter(Boolean).join(' · ')}
-                      </p>
-                    )}
+                    {part.role && <p className="part-role">{part.role}</p>}
                     <label className="part-revision">
                       Revision
                       <select

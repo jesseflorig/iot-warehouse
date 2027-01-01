@@ -4,7 +4,7 @@ export type Part = {
   id: string
   version: string
   pin: string
-  source?: { assembly: string; revision: number; member: number }
+  role?: string
   address?: string
   externalSupply?: boolean
   optionalPins?: string[]

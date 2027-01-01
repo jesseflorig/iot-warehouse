@@ -82,7 +82,7 @@ export function App() {
   }
   const editorView = { ...bench, id: buildId ?? '' }
   const assemblyTab = route === 'Catalog' && !p && !!view.assemblies
-  const assemblyCount = new Set(data.assemblies.map((a) => a.id)).size
+  const assemblyCount = data.assemblies.length
   const home = route === 'Dashboard'
   const groups = [...new Set(active.map((x) => x.category.split(' / ')[0]))].sort()
   const list = products.filter(
@@ -422,7 +422,6 @@ export function App() {
               }}
               products={products}
               builds={data.builds}
-              assemblies={data.assemblies}
               save={async (draft, remove) => {
                 await api(remove ? '/delete-build' : '/build', draft)
                 await refresh()
@@ -644,7 +643,7 @@ export function App() {
           ) : assemblyTab ? (
             <Assemblies
               products={products}
-              history={data.assemblies}
+              assemblies={data.assemblies}
               query={query}
               cover={cover}
               add={draft ? addAssembly : undefined}

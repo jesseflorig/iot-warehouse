@@ -57,12 +57,12 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
     if (!draft || !available || !assembly.members.every((m) => availableMember(m, products)))
       return false
     const parts = [...draft.parts]
-    for (const [member, m] of assembly.members.entries()) {
+    for (const m of assembly.members) {
       const product = products.find((p) => p.id === m.id)!
       parts.push({
         ...append(parts, product, m.version),
         externalSupply: m.externalSupply,
-        source: { assembly: assembly.id, revision: assembly.revision, member },
+        role: m.role,
       })
     }
     return replace(parts)

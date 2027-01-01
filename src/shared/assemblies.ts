@@ -9,7 +9,7 @@ export type Member = {
 
 export type Assembly = {
   id: string
-  revision: number
+  stamp: number
   name: string
   members: Member[]
 }

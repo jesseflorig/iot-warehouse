@@ -28,11 +28,12 @@ export function warehouse(root: string, fetchFile = download) {
   for (const dir of ['documents', 'images', 'exports'])
     mkdirSync(join(root, dir), { recursive: true })
   const db = new DatabaseSync(join(root, 'warehouse.sqlite'))
-  function transaction(fn: () => void) {
+  function transaction<T>(fn: () => T): T {
     db.exec('BEGIN IMMEDIATE')
     try {
-      fn()
+      const result = fn()
       db.exec('COMMIT')
+      return result
     } catch (e) {
       db.exec('ROLLBACK')
       throw e
@@ -143,7 +144,7 @@ export function warehouse(root: string, fetchFile = download) {
     if (version !== 3) db.exec('PRAGMA user_version=3')
   })
   db.exec('CREATE TABLE IF NOT EXISTS builds(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
-  const library = assemblyLibrary(db)
+  const library = transaction(() => assemblyLibrary(db))
   transaction(() => {
     if (library.list().length) return
     const products = catalog().products
@@ -173,10 +174,9 @@ export function warehouse(root: string, fetchFile = download) {
       )
       check(Array.isArray(input.parts) && input.parts.length, 'Add a component first.')
       const products = catalog().products
-      const assemblies = library.list()
       const retained = [...(old?.parts ?? [])]
       const parts = input.parts.map(
-        ({ id, version, pin, address, optionalPins, externalSupply, source }) => {
+        ({ id, version, pin, address, optionalPins, externalSupply, role }) => {
           const p = products.find((p) => p.id === id)
           check(p && p.versions.includes(version), 'Component or revision unavailable.')
           if (p.archived) {
@@ -185,23 +185,12 @@ export function warehouse(root: string, fetchFile = download) {
             retained.splice(match, 1)
           }
           check(externalSupply === undefined || typeof externalSupply === 'boolean')
-          if (source !== undefined) {
-            const origin = assemblies.find(
-              (a) => a.id === source?.assembly && a.revision === source.revision,
-            )
-            check(
-              origin && Number.isInteger(source.member) && origin.members[source.member]?.id === id,
-              'Invalid assembly source.',
-            )
-          }
           check(optionalPins === undefined || Array.isArray(optionalPins), 'Invalid optional pins')
           return {
             id,
             version,
             pin: str(pin),
-            ...(source ? { source: {
-              assembly: source.assembly, revision: source.revision, member: source.member,
-            } } : {}),
+            ...(role === undefined || role === '' ? {} : { role: str(role) }),
             ...(externalSupply ? { externalSupply } : {}),
             ...(address === undefined ? {} : { address: required(address) }),
             ...(optionalPins === undefined
@@ -327,7 +316,7 @@ export function warehouse(root: string, fetchFile = download) {
         check(p.archived, 'Archive before deleting')
         check(
           !library.list().some((a) => a.members.some((m) => m.id === id)),
-          'An assembly revision references this component. Keep it archived.',
+          'Remove this component from assemblies before deleting it.',
         )
         check(
           !builds().some((b) => b.parts.some((part) => part.id === id)),

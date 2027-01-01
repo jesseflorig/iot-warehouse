@@ -3,7 +3,7 @@ import type { Assembly } from '../shared/assemblies.ts'
 export const lighting: Assembly = {
   id: 'tunable-white-red',
   name: 'Lighting · Tunable White + Red',
-  revision: 1,
+  stamp: 1,
   members: [
     ...['Warm', 'Cool', 'Red'].map((role) => ({
       id: 'dimmer',

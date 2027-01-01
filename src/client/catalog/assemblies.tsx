@@ -7,28 +7,20 @@ import './assemblies.css'
 
 type Props = {
   products: Product[]
-  history: Assembly[]
+  assemblies: Assembly[]
   query: string
   cover: (p: Product, revision: string) => ReactNode
   save: (a: Assembly) => Promise<void>
   add?: (a: Assembly) => boolean
 }
 
-export function Assemblies({ products, history, query, cover, save, add }: Props) {
+export function Assemblies({ products, assemblies, query, cover, save, add }: Props) {
   const [editing, edit] = useState<Assembly>()
-  const [selected, select] = useState<Record<string, number>>({})
   const [notice, notify] = useState('')
   const [added, setAdded] = useState<Record<string, number>>({})
   const find = (m: Member) => products.find((p) => p.id === m.id)
   const term = query.trim().toLowerCase()
-  const groups = new Map<string, Assembly[]>()
-  for (const a of history) {
-    const revisions = groups.get(a.id)
-    if (revisions) revisions.push(a)
-    else groups.set(a.id, [a])
-  }
-  const latestOnly = Array.from(groups.values(), (revisions) => revisions[0])
-  const results = latestOnly.filter((a) =>
+  const results = assemblies.filter((a) =>
     [a.name, ...a.members.flatMap((m) => [m.role, find(m)?.name, find(m)?.model])]
       .join(' ')
       .toLowerCase()
@@ -44,7 +36,7 @@ export function Assemblies({ products, history, query, cover, save, add }: Props
         </p>
         <button
           className="primary"
-          onClick={() => edit({ id: '', name: '', revision: 0, members: [] })}
+          onClick={() => edit({ id: '', name: '', stamp: 0, members: [] })}
         >
           <Icon name="plus" /> New assembly
         </button>
@@ -52,27 +44,16 @@ export function Assemblies({ products, history, query, cover, save, add }: Props
       {notice && <p role="status">{notice}</p>}
       {!results.length && <p>{term ? 'No matching assemblies.' : 'No assemblies yet.'}</p>}
       <div className="assemblies">
-        {results.map((current) => {
-          const revisions = groups.get(current.id)!
-          const a = revisions.find((r) => r.revision === selected[current.id]) ?? current
-          const key = a.id + ':' + a.revision
+        {results.map((a) => {
+          const key = a.id + ':' + a.stamp
           const ready = a.members.every((m) => availableMember(m, products))
           return (
             <section className="assembly" key={a.id}>
               <header>
                 <h2>{a.name}</h2>
-                <select
-                  aria-label={a.name + ' revision'}
-                  value={a.revision}
-                  disabled={revisions.length === 1}
-                  onChange={(e) => select({ ...selected, [a.id]: Number(e.target.value) })}
-                >
-                  {revisions.map((r) => (
-                    <option key={r.revision} value={r.revision}>
-                      Revision {r.revision}
-                    </option>
-                  ))}
-                </select>
+                <button onClick={() => edit(a)}>
+                  <Icon name="edit" /> Edit
+                </button>
               </header>
               {a.members.map((m, i) => {
                 const p = find(m)
@@ -96,8 +77,8 @@ export function Assemblies({ products, history, query, cover, save, add }: Props
                 )
               })}
               {!ready && <p role="alert">Restore or replace unavailable members before adding.</p>}
-              <div className="row">
-                {add && (
+              {add && (
+                <div className="row">
                   <button
                     className="primary"
                     disabled={!ready}
@@ -110,12 +91,9 @@ export function Assemblies({ products, history, query, cover, save, add }: Props
                   >
                     <Icon name="plus" /> Add to build
                   </button>
-                )}
-                {!!added[key] && <small role="status">Added ×{added[key]}</small>}
-                <button onClick={() => edit(current)} disabled={a !== current}>
-                  New revision
-                </button>
-              </div>
+                  {!!added[key] && <small role="status">Added ×{added[key]}</small>}
+                </div>
+              )}
             </section>
           )
         })}
@@ -127,8 +105,7 @@ export function Assemblies({ products, history, query, cover, save, add }: Props
           close={() => edit(undefined)}
           save={async (next) => {
             await save(next)
-            select({})
-            notify('Saved ' + next.name + ' · rev ' + (next.revision + 1))
+            notify('Saved ' + next.name.trim())
             edit(undefined)
           }}
         />
@@ -172,9 +149,10 @@ function AssemblyEditor({
         }}
       >
         <header>
-          <h2>{initial.id ? 'New revision · ' + (initial.revision + 1) : 'New assembly'}</h2>
+          <h2>{initial.id ? 'Edit assembly' : 'New assembly'}</h2>
         </header>
         <fieldset disabled={busy}>
+          {initial.id && <p>Changes apply only to future additions.</p>}
           <label>
             Assembly name
             <input required value={name} onChange={(e) => rename(e.target.value)} />
@@ -257,7 +235,7 @@ function AssemblyEditor({
             Cancel
           </button>
           <button className="primary" disabled={busy || !name.trim() || !members.length}>
-            {initial.id ? 'Save revision' : 'Save assembly'}
+            Save assembly
           </button>
         </footer>
       </form>
