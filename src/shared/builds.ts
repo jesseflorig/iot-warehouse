@@ -1,3 +1,4 @@
+import type { Lighting } from './lighting.ts'
 import type { AssemblyLink } from './assemblies.ts'
 import type { Product } from './model.ts'
 
@@ -5,6 +6,9 @@ export type Part = {
   id: string
   version: string
   pin: string
+  uid?: string
+  defaults?: Lighting
+  lighting?: Lighting
   role?: string
   link?: AssemblyLink
   address?: string

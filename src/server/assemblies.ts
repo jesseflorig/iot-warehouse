@@ -1,3 +1,6 @@
+import { readLighting } from './lighting.ts'
+import { connections } from '../shared/connections.ts'
+import { lightingChecks } from '../shared/lighting.ts'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { availableMember, type Assembly, type Member } from '../shared/assemblies.ts'
@@ -84,11 +87,15 @@ export function assemblyLibrary(db: DatabaseSync) {
     }
     const last = JSON.parse(String(previous.at(-1)?.body ?? '{}'))
     // Quick-add saves also changed the stamp for edits to names and roles.
-    const sameHardware = last.members?.length === a.members.length &&
+    const sameHardware =
+      last.members?.length === a.members.length &&
       a.members.every((m: Member, i: number) => {
         const old = last.members[i]
-        return old.id === m.id && old.version === m.version &&
+        return (
+          old.id === m.id &&
+          old.version === m.version &&
           !!old.externalSupply === !!m.externalSupply
+        )
       })
     const revision = last.revision ? last.revision + Number(!sameHardware) : 1
     // Move the quick-add record to the composite key, retaining all its data.
@@ -126,14 +133,31 @@ export function assemblyLibrary(db: DatabaseSync) {
         check(p.category.split(' / ')[0] !== categories[0], 'External supply is for modules only.')
       }
       const key = member.key ?? randomUUID()
+      const original = current?.members.find((m) => m.key === key)
+      const lighting = readLighting(member.lighting, products.find((p) => p.id === id)!, version)
       check(
         !keys.has(key) &&
-          (!member.key || current?.members.some((m) => m.key === key && m.id === id)),
+          typeof key === 'string' &&
+          /^[a-zA-Z0-9_-]{1,90}$/.test(key) &&
+          (!original || original.id === id),
         'Invalid assembly member.',
       )
       keys.add(key)
-      return { key, id, version, role: role.trim(), ...(externalSupply ? { externalSupply } : {}) }
+      return {
+        key,
+        id,
+        version,
+        ...(lighting ? { lighting } : {}),
+        role: role.trim(),
+        ...(externalSupply ? { externalSupply } : {}),
+      }
     })
+    const parts = members.map((m) => ({ ...m, uid: m.key, pin: '' }))
+    const conflict = lightingChecks(
+      parts,
+      parts.map((m) => connections(products.find((p) => p.id === m.id)!, m.version)),
+    ).find((c) => c.result === 'Conflict')
+    check(!conflict, conflict?.message)
     const revision = fork
       ? Math.max(...groups.filter((a) => a.id === input.id).map((a) => a.revision)) + 1
       : (current?.revision ?? 1)

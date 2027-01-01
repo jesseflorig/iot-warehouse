@@ -1,3 +1,4 @@
+import { localDefaults, lightingProfile } from '../../shared/lighting.ts'
 import { useState } from 'react'
 import { newBuild, templates, type Build, type Part, type Template } from '../../shared/builds.ts'
 import { availableMember, type Assembly } from '../../shared/assemblies.ts'
@@ -5,16 +6,29 @@ import { connections, plan } from '../../shared/connections.ts'
 import type { Product } from '../../shared/model.ts'
 import { buildOptions } from './build-options.tsx'
 
-function initialBuild(id: string, builds: Build[]) {
+function initialBuild(id: string, builds: Build[], products: Product[]) {
   if (id === 'new') return newBuild()
   const preset = (Object.keys(templates) as Template[]).find((key) => key.toLowerCase() === id)
-  return preset ? newBuild(preset) : builds.find((b) => b.id === id)
+  if (preset) return newBuild(preset)
+  const saved = builds.find((b) => b.id === id)
+  return (
+    saved && {
+      ...saved,
+      parts: saved.parts.map((p) =>
+        p.link ||
+        p.uid ||
+        !products.some((item) => item.id === p.id && lightingProfile(item, p.version).dimmer)
+          ? p
+          : { ...p, uid: crypto.randomUUID() },
+      ),
+    }
+  )
 }
 
 // The editor, catalog and component tabs share one draft until the active build changes.
 export function useDraft(id: string, builds: Build[], products: Product[]) {
-  const [state, setState] = useState(() => ({ id, draft: initialBuild(id, builds) }))
-  if (state.id !== id) setState({ id, draft: initialBuild(id, builds) })
+  const [state, setState] = useState(() => ({ id, draft: initialBuild(id, builds, products) }))
+  if (state.id !== id) setState({ id, draft: initialBuild(id, builds, products) })
   const { draft } = state
   const edit = (next: Build) => setState({ id, draft: next })
   const available =
@@ -50,7 +64,9 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
 
   function add(product: Product, version: string) {
     if (!draft || !available || product.archived) return
-    replace([...draft.parts, append(draft.parts, product, version)])
+    const part = append(draft.parts, product, version)
+    if (lightingProfile(product, version).dimmer) part.uid = crypto.randomUUID()
+    replace([...draft.parts, part])
   }
 
   function addAssembly(assembly: Assembly, name: string) {
@@ -64,7 +80,14 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
         ...append(parts, product, m.version),
         externalSupply: m.externalSupply,
         role: m.role,
-        link: { id: assembly.id, revision: assembly.revision, instance, name: name.trim(), member: m.key! },
+        defaults: localDefaults(instance, m.lighting),
+        link: {
+          id: assembly.id,
+          revision: assembly.revision,
+          instance,
+          name: name.trim(),
+          member: m.key!,
+        },
       })
     }
     return replace(parts)

@@ -490,3 +490,24 @@
   color: white;
   margin-bottom: 4px;
 }
+.lighting-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 8px;
+}
+.lighting-fields label {
+  min-width: 0;
+  margin: 0 0 8px;
+}
+.lighting-fields select {
+  width: 100%;
+}
+
+.lighting-note {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.assembly-edit .check-line {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

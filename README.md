@@ -64,7 +64,14 @@ Open **Catalog → Assemblies** to group components by function. Choose **New as
 
 From the Build Editor, choose **Add component from catalog → Assemblies**. Select a revision, enter a **Name in build** such as “Counter lights” and choose **Add to build**. You can use the same assembly several times. Rename or remove each use in the Build Editor. Each use keeps its own name, GPIO assignments, addresses and optional pins. Edit the assembly revision to change shared membership, roles, hardware revisions and supply settings. Components added before links were recorded remain independent.
 
-**Lighting · Tunable White + Red** includes three MOSFET PWM dimmers (Warm, Cool and Red), a tunable white strip and a red strip. Its members are marked **External supply**. This is a parts list. GPIO assignments, wiring, power requirements and hardware compatibility still need review.
+**Lighting · Tunable White + Red** includes three MOSFET PWM dimmers (Warm, Cool and Red), a tunable white strip and a red strip. Set up the lighting connections below before relying on the voltage checks.
+
+### Trace an LED strip supply
+
+1. In **Catalog → Assemblies → Edit revision**, choose a **Dimmer power source** for each MOSFET dimmer. The global choices are **12V**, **24V** and **PoE**. PoE uses the [FeatherWing’s nominal USB output](https://silicognition.com/Products/poe-featherwing/) only when one selected Wing has a reviewed voltage. Otherwise the voltage stays unknown.
+2. Choose a distinct dimmer output for each Warm, Cool and Red channel. The dimmer’s PWM control GPIO is separate from its switched output.
+3. In **Build Editor**, leave each selector on **Assembly** to follow its default, or choose another setting for this installation. Choose **Unassigned** to clear a connection. Each use of an assembly resolves its own dimmers.
+4. Review **Connection checks** for the selected source → dimmer → channel. The planner assumes a switched DC load with no voltage conversion. It checks the strip and dimmer voltage ratings separately. The starter dimmer rating is unreviewed. A strip voltage match does not verify current capacity, GPIO PWM capability, actual wiring or electrical safety.
 
 ## Add a component
 

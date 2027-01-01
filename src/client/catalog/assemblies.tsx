@@ -1,3 +1,5 @@
+import { LightingFields } from '../workbench/lighting.tsx'
+import { lightingProfile, lightingChecks, lightingName } from '../../shared/lighting.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   availableMember,
@@ -6,6 +8,7 @@ import {
   type Assembly,
   type Member,
 } from '../../shared/assemblies.ts'
+import { connections } from '../../shared/connections.ts'
 import { latest, type Build } from '../../shared/builds.ts'
 import { categories, type Product } from '../../shared/model.ts'
 import { Icon } from '../art/art.tsx'
@@ -100,7 +103,8 @@ export function Assemblies({
                 >
                   {revisions.map((r) => (
                     <option key={r.revision} value={r.revision}>
-                      Revision {r.revision}{r === revisions[0] ? ' · Default' : ''}
+                      Revision {r.revision}
+                      {r === revisions[0] ? ' · Default' : ''}
                     </option>
                   ))}
                 </select>
@@ -130,6 +134,7 @@ export function Assemblies({
               ))}
               {a.members.map((m, i) => {
                 const p = find(m)
+                const device = p && lightingProfile(p, m.version)
                 return (
                   <div className="assembly-member" key={i}>
                     {p && cover(p, m.version)}
@@ -139,7 +144,20 @@ export function Assemblies({
                         {[
                           m.role,
                           'Rev ' + m.version,
-                          m.externalSupply && 'External supply',
+                          device?.dimmer
+                            ? m.lighting?.supply || 'Supply unassigned'
+                            : device?.channels.length
+                              ? !Object.values(m.lighting?.channels ?? {}).some(Boolean) &&
+                                'Outputs unassigned'
+                              : m.externalSupply && 'External supply',
+                          ...Object.entries(m.lighting?.channels ?? {}).flatMap(
+                            ([channel, target]) => {
+                              const index = a.members.findIndex((d) => d.key === target)
+                              return index < 0
+                                ? []
+                                : [lightingName(a.members[index], index) + ' → ' + channel]
+                            },
+                          ),
                           !availableMember(m, products) && 'Unavailable',
                         ]
                           .filter(Boolean)
@@ -223,6 +241,10 @@ function AssemblyEditor({
   const [members, set] = useState(initial.members)
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
+  const powerChecks = lightingChecks(
+    members.map((m) => ({ ...m, uid: m.key, pin: '' })),
+    members.map((m) => connections(products.find((p) => p.id === m.id)!, m.version)),
+  )
   const choices = products.filter((p) => !p.archived).sort((a, b) => a.name.localeCompare(b.name))
   const update = (i: number, change: Partial<Member>) =>
     set(members.map((m, j) => (j === i ? { ...m, ...change } : m)))
@@ -265,6 +287,7 @@ function AssemblyEditor({
           </label>
           {members.map((m, i) => {
             const p = products.find((p) => p.id === m.id)!
+            const { dimmer, channels } = lightingProfile(p, m.version)
             return (
               <div key={i} className="assembly-edit">
                 <div className="row">
@@ -294,7 +317,7 @@ function AssemblyEditor({
                     <select
                       value={m.version}
                       disabled={p.versions.length === 1}
-                      onChange={(e) => update(i, { version: e.target.value })}
+                      onChange={(e) => update(i, { version: e.target.value, lighting: undefined })}
                     >
                       {p.versions.map((v) => (
                         <option key={v}>{v}</option>
@@ -302,7 +325,21 @@ function AssemblyEditor({
                     </select>
                   </label>
                 </div>
-                {p.category.split(' / ')[0] !== categories[0] && (
+                <LightingFields
+                  items={members}
+                  products={products}
+                  index={i}
+                  change={(lighting) => update(i, { lighting, externalSupply: true })}
+                />
+                {powerChecks
+                  .filter((c) => c.part === i)
+                  .map((c, j) => (
+                    <div className="check-line" key={j}>
+                      <span data-result={c.result}>{c.result}</span>
+                      <p>{c.message}</p>
+                    </div>
+                  ))}
+                {!dimmer && !channels.length && p.category.split(' / ')[0] !== categories[0] && (
                   <label className="inline">
                     <input
                       type="checkbox"
@@ -321,7 +358,10 @@ function AssemblyEditor({
               value=""
               onChange={(e) => {
                 const p = choices.find((p) => p.id === e.target.value)!
-                set([...members, { id: p.id, version: latest(p), role: '' }])
+                set([
+                  ...members,
+                  { key: crypto.randomUUID(), id: p.id, version: latest(p), role: '' },
+                ])
               }}
             >
               <option value="" disabled>

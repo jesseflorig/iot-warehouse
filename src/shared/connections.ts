@@ -1,3 +1,4 @@
+import { lightingProfile, lightingChecks } from './lighting.ts'
 import { categories, type Product } from './model.ts'
 import { sheet, type Spec } from './technical.ts'
 import type { Part } from './builds.ts'
@@ -71,6 +72,7 @@ export function connections(product: Product, version: string) {
   return {
     product,
     version,
+    lighting: lightingProfile(product, version),
     host,
     pins,
     digital,
@@ -112,7 +114,7 @@ export function plan(parts: Part[], products: Product[]) {
   })
   const boards = profiles.filter((p) => p.host)
   const host = boards[0]
-  const checks: Check[] = []
+  const checks: Check[] = lightingChecks(parts, profiles)
   const resources = new Map<string, Resource>()
   const addresses = new Map<string, number>()
   const rail = limit(host, 'Regulator output')
@@ -247,6 +249,10 @@ export function plan(parts: Part[], products: Product[]) {
         }
       }
     }
+    if (profile.lighting.channels.length) {
+      if (part.pin) report('Conflict', 'Clear the direct GPIO before using a dimmer output.')
+      return
+    }
     const data = profile.data
     if (part.pin) {
       const pin = host?.digital.find((p) => p.gpio === part.pin)
@@ -260,20 +266,22 @@ export function plan(parts: Part[], products: Product[]) {
         )
     } else if (data || (!profile.buses.length && !profile.fixed.length))
       report('Unknown', 'No signal assigned.', data)
-    const supply = limit(profile, 'Supply voltage')
-    if (part.externalSupply) report('Unknown', 'External supply · verify separately.')
-    else if (rail && rail.value === rail.upper && supply)
-      report(
-        rail.value >= supply.value && rail.value <= supply.upper ? 'Pass' : 'Conflict',
-        'Supply on ' +
-          rail.value +
-          ' V rail · requires ' +
-          supply.value +
-          (supply.upper === supply.value ? '' : '–' + supply.upper) +
-          ' V',
-        supply.source,
-      )
-    else report('Unknown', 'Supply · missing verified rail or module range.')
+    if (!profile.lighting.dimmer) {
+      const supply = limit(profile, 'Supply voltage')
+      if (part.externalSupply) report('Unknown', 'External supply · verify separately.')
+      else if (rail && rail.value === rail.upper && supply)
+        report(
+          rail.value >= supply.value && rail.value <= supply.upper ? 'Pass' : 'Conflict',
+          'Supply on ' +
+            rail.value +
+            ' V rail · requires ' +
+            supply.value +
+            (supply.upper === supply.value ? '' : '–' + supply.upper) +
+            ' V',
+          supply.source,
+        )
+      else report('Unknown', 'Supply · missing verified rail or module range.')
+    }
     const output = limit(profile, 'Maximum output voltage')
     if (input && output && [...resources.values()].some((r) => r.uses.some((u) => u.part === i)))
       report(

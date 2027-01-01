@@ -1,3 +1,4 @@
+import { LightingFields } from './lighting.tsx'
 import { useId, useState, type ReactNode } from 'react'
 import { Art, Icon } from '../art/art.tsx'
 import {
@@ -338,6 +339,7 @@ export function Workbench({
                         onChange={(e) =>
                           update({
                             version: e.target.value,
+                            lighting: undefined,
                             address: undefined,
                             optionalPins: undefined,
                           })
@@ -376,7 +378,7 @@ export function Workbench({
                   )}
                   {(part.pin || (host && digital.length > 0 && gpio)) && (
                     <label>
-                      Exclusive GPIO
+                      {profile.lighting.dimmer ? 'PWM control GPIO' : 'Exclusive GPIO'}
                       <select
                         aria-label={p.name + ' GPIO'}
                         value={part.pin}
@@ -400,6 +402,8 @@ export function Workbench({
                     </label>
                   )}
                 </div>
+                <LightingFields items={parts} products={products} index={i}
+                  change={(lighting) => update({ lighting })} />
                 {externalSupply && (layout.rail || part.externalSupply) && (
                   <div className="build-option">
                     <label className="inline">

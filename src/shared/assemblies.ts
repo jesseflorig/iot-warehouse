@@ -1,8 +1,10 @@
+import { localDefaults, type Lighting } from './lighting.ts'
 import type { Part } from './builds.ts'
 import type { Product } from './model.ts'
 
 export type Member = {
   key?: string
+  lighting?: Lighting
   id: string
   version: string
   role: string
@@ -66,6 +68,7 @@ export function syncAssembly(parts: Part[], assembly: Assembly): Part[] {
         id: m.id,
         version: m.version,
         role: m.role,
+        defaults: localDefaults(link.instance, m.lighting),
         externalSupply: m.externalSupply,
         link: { ...link, member: m.key! },
       }

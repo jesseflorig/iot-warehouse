@@ -58,6 +58,9 @@ export function Wiring({ layout }: { layout: ReturnType<typeof plan> }) {
           )}
         </>
       )}
+      {profiles.some((p) => p.lighting.channels.length) && (
+        <p className="lighting-note">Strip voltage checks compare the selected source with each strip channel. Dimmer ratings are checked separately. Current capacity is unknown.</p>
+      )}
       <details open>
         <summary>
           Connection checks · {checks.filter((c) => c.result === 'Pass').length} passed ·{' '}

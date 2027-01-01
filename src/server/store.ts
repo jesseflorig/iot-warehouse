@@ -1,3 +1,5 @@
+import { readLighting } from './lighting.ts'
+import { localDefaults, type Lighting } from '../shared/lighting.ts'
 import { lighting } from '../data/assemblies.ts'
 import { assemblyLibrary } from './assemblies.ts'
 import { syncAssembly, type Assembly, type AssemblyLink } from '../shared/assemblies.ts'
@@ -192,7 +194,7 @@ export function warehouse(root: string, fetchFile = download) {
       const instances = new Map<string, { link: AssemblyLink; assembly: Assembly; count: number }>()
       const retained = [...(old?.parts ?? [])]
       const parts = input.parts.map(
-        ({ id, version, pin, address, optionalPins, externalSupply, role, link }) => {
+        ({ id, version, pin, address, optionalPins, externalSupply, role, link, lighting, uid }) => {
           const p = products.find((p) => p.id === id)
           check(p && p.versions.includes(version), 'Component or revision unavailable.')
           if (p.archived) {
@@ -200,6 +202,9 @@ export function warehouse(root: string, fetchFile = download) {
             check(match >= 0, 'Restore archived components before adding them.')
             retained.splice(match, 1)
           }
+          let defaults: Lighting | undefined
+          const settings = readLighting(lighting, p, version)
+          check(uid === undefined || (typeof uid === 'string' && /^[a-zA-Z0-9_-]{1,90}$/.test(uid)))
           let validated: AssemblyLink | undefined
           if (link !== undefined) {
             check(link && typeof link === 'object')
@@ -214,6 +219,7 @@ export function warehouse(root: string, fetchFile = download) {
               m && m.key === link.member && m.id === id && m.version === version &&
               m.role === (role ?? '') && !!m.externalSupply === !!externalSupply,
               'Assembly changed. Reload before saving.')
+            defaults = localDefaults(instance, m.lighting)
             instances.set(instance, group)
           }
           check(externalSupply === undefined || typeof externalSupply === 'boolean')
@@ -223,6 +229,9 @@ export function warehouse(root: string, fetchFile = download) {
             version,
             pin: str(pin),
             ...(validated ? { link: validated } : {}),
+            ...(uid && !validated ? { uid } : {}),
+            ...(defaults ? { defaults } : {}),
+            ...(settings ? { lighting: settings } : {}),
             ...(role === undefined || role === '' ? {} : { role: str(role) }),
             ...(externalSupply ? { externalSupply } : {}),
             ...(address === undefined ? {} : { address: required(address) }),

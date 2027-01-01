@@ -3,8 +3,11 @@ import type { Profile } from '../../shared/connections.ts'
 export function buildOptions(profile: Profile) {
   return {
     addressable: !profile.host && profile.buses.some((b) => b.bus === 'I²C'),
-    gpio: !profile.host && (!!profile.data || (!profile.fixed.length && !profile.buses.length)),
-    externalSupply: !profile.host,
+    gpio:
+      !profile.lighting.channels.length &&
+      !profile.host &&
+      (!!profile.data || (!profile.fixed.length && !profile.buses.length)),
+    externalSupply: !profile.host && !profile.lighting.dimmer && !profile.lighting.channels.length,
     optional: profile.fixed.filter((f) => f.source.optional),
   }
 }
@@ -13,6 +16,13 @@ export function BuildOptions({ profile }: { profile: Profile }) {
   const { addressable, gpio, externalSupply, optional } = buildOptions(profile)
   const { product, addresses } = profile
   const options: [string, string][] = []
+  if (profile.lighting.dimmer)
+    options.push(['Dimmer power source', 'Select 12V, 24V or PoE for the switched load.'])
+  for (const channel of profile.lighting.channels)
+    options.push([
+      channel + ' dimmer output',
+      'Choose a PWM dimmer to trace the strip supply voltage.',
+    ])
   if (addressable && addresses.length > 1)
     options.push(['I²C address', 'Choose ' + addresses.join(' or ') + ' to match the module.'])
   if (gpio)
