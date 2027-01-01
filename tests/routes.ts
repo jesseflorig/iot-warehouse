@@ -21,6 +21,14 @@ test('detail URLs round-trip the selection and the filtered gallery', () => {
   assert.deepEqual(list, { ...detail, id: '', version: '', tab: 'Overview' })
 })
 
+test('component tabs retain the build and selected revision', () => {
+  const catalog = '/catalog?build=build-123&q=feather'
+  assert.equal(href(parse(catalog)), catalog)
+  const path = '/catalog/feather/documents?version=1&build=build-123&from=catalog'
+  assert.equal(href(parse(path)), path)
+  assert.equal(parse('/catalog/feather?build=../invalid').build, undefined)
+})
+
 test('only known navigation paths receive the application shell', () => {
   for (const path of [
     '/',

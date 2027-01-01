@@ -129,13 +129,19 @@ The interface uses React, TypeScript, Vite and Tailwind CSS. The server uses Nod
 - [src/shared/](src/shared/) holds the models, routes and build rules used by both the browser and server.
 - [src/data/](src/data/) defines the starter catalog and technical profiles.
 
+### Live development
+
+Run `npm run dev` and open [the development server](http://127.0.0.1:4318). Vite updates CSS in place and React Fast Refresh preserves component state across compatible edits. Restart the command after server changes.
+
+The development server uses a new temporary workspace on each start. Set `WAREHOUSE_HOME` to reuse a development workspace and `PORT` to change the port. The Node API and Vite share one loopback address.
+
 ### Checks
 
 ```sh
 npm run check
 ```
 
-This runs TypeScript checks, builds the production interface and runs the Node test suite. Tests use temporary workspaces. To run the optional browser workflow after building, use `node tests/browser.mjs` with an existing Playwright installation. Set `PLAYWRIGHT_PATH` to its absolute package directory if necessary. Set `CHROME_CHANNEL=chrome` to use installed Chrome.
+This runs TypeScript checks, builds the production interface and runs the Node test suite. Tests use temporary workspaces. To run the optional browser workflow after building, use `node tests/browser.mjs` with an existing Playwright installation. Set `PLAYWRIGHT_PATH` to its absolute package directory if necessary. Set `CHROME_CHANNEL=chrome` to use installed Chrome. Set `TEST_DEV=1` to run the browser workflow against Vite.
 
 - [Starter catalog](src/data/seed.ts) and [technical profiles](src/data/profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040, RP2040 Shim and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
 - [Component illustration guide](docs/component-art.md) covers SVG conventions and visual review.

@@ -51,12 +51,13 @@ input,
 textarea,
 select {
   min-width: 0;
+  max-width: 100%;
   background: #131315;
   color: white;
 }
 button:hover,
 select:hover {
-  background: #303034;
+  background-color: #303034;
   border-color: #535358;
 }
 button:disabled {
@@ -504,33 +505,35 @@ code[data-tag]:not([data-tag='other']) {
 .tag-options [role='option']:hover {
   background: #303035;
 }
-.category-select {
-  display: grid;
-  min-width: 0;
-  max-width: 100%;
-}
+/* Keep the 10px chevron 15px from the outer edge, including the 1px border. */
 @media (forced-colors: none) {
-  .category-select,
-  .bench label:has(> select) {
+  select:not([multiple]),
+  input[list],
+  .tag-filter {
+    padding-right: 36px;
+    background-image:
+      linear-gradient(45deg, transparent 40%, #ddd 42% 58%, transparent 60%),
+      linear-gradient(-45deg, transparent 40%, #ddd 42% 58%, transparent 60%);
+    background-size: 5px 5px;
+    background-position: right 19px center, right 14px center;
+    background-repeat: no-repeat;
+  }
+  select:not([multiple]) {
+    appearance: none;
+  }
+  input[list] {
     position: relative;
   }
-  .category-select select,
-  .bench select {
-    appearance: none;
-    padding-right: 36px;
-  }
-  .category-select::after,
-  .bench label:has(> select)::after {
-    content: '';
+  input[list]::-webkit-calendar-picker-indicator {
     position: absolute;
-    right: 15px;
-    bottom: 16px;
-    width: 7px;
-    height: 7px;
-    border: solid currentColor;
-    border-width: 0 1.5px 1.5px 0;
-    transform: rotate(45deg);
-    pointer-events: none;
+    right: 0;
+    width: 36px;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .tag-filter {
+    cursor: pointer;
   }
 }
 .filters,
@@ -728,4 +731,30 @@ footer button:first-child {
   footer {
     flex-wrap: wrap;
   }
+}
+.card-detail {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.card-detail:hover {
+  background: transparent;
+}
+.card-detail:focus-visible {
+  outline-offset: -3px;
+}
+.add-to-build {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.card .add-to-build {
+  padding: 0 14px 14px;
+}
+.add-to-build small {
+  color: var(--dim);
 }

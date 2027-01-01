@@ -3,17 +3,25 @@ import { Art, Icon } from '../art/art.tsx'
 import {
   templates,
   type Template,
-  latest,
   newBuild,
   type Build,
   type Part,
 } from '../../shared/builds.ts'
-import { plan, connections, pinSummary } from '../../shared/connections.ts'
+import { plan, pinSummary } from '../../shared/connections.ts'
+import { buildOptions } from './build-options.tsx'
 import { Wiring } from './wiring.tsx'
 import type { Product } from '../../shared/model.ts'
 import './workbench.css'
 
+const updatedAt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
 type Props = {
+  draft?: Build
+  edit: (next: Build) => void
+  replaceParts: (parts: Part[]) => boolean
+  openCatalog: () => void
+  componentLink: (product: Product, revision: string) => ReactNode
+  cover: (product: Product, revision: string) => ReactNode
   buildId: string
   openBuild: (id: string) => void
   products: Product[]
@@ -55,19 +63,13 @@ function InterruptInfo({ gpio }: { gpio?: string }) {
   )
 }
 
-export function Workbench({ products, builds, save, buildId, openBuild }: Props) {
-  const [draft, edit] = useState<Build | undefined>(() => {
-    if (!buildId) return
-    if (buildId === 'new') return newBuild()
-    const preset = (Object.keys(templates) as Template[]).find(
-      (key) => key.toLowerCase() === buildId,
-    )
-    return preset ? newBuild(preset) : builds.find((b) => b.id === buildId)
-  })
+export function Workbench({
+  cover, componentLink, products, builds, save, buildId, openBuild,
+  draft, edit, replaceParts, openCatalog,
+}: Props) {
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const find = (id: string) => products.find((p) => p.id === id)
-  const available = products.filter((p) => !p.archived).sort((a, b) => a.name.localeCompare(b.name))
   const [selected, select] = useState<Template>('Baseline')
   const template = newBuild(selected)
   const board = templates[selected]
@@ -96,14 +98,7 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
     }
   }
   const message = error && <p role="alert">{error}</p>
-  if (
-    buildId &&
-    (!draft ||
-      draft.parts.some((part) => {
-        const product = find(part.id)
-        return !product?.versions.includes(part.version) || (!draft.id && product.archived)
-      }))
-  )
+  if (buildId && !draft)
     return (
       <div className="bench">
         <h1>Build Editor</h1>
@@ -127,7 +122,7 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
             }}
           >
             <Icon name="plus" />
-            Blank build
+            New build
           </button>
         </header>
         {message}
@@ -164,7 +159,7 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
                 }}
               >
                 <Icon name="plus" />
-                Create new build
+                New {selected} build
               </button>
               {missing.length > 0 && (
                 <p>
@@ -179,7 +174,7 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
                   <div className="picture">
                     <Art id={part.id} />
                   </div>
-                  <strong>{part.id === board.host ? board.name : 'PoE-FeatherWing'}</strong>
+                  <strong>{part.id === board.host ? board.name : 'PoE FeatherWing'}</strong>
                   <p>Revision {part.version}</p>
                 </div>
               ))}
@@ -220,7 +215,12 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
                 openBuild(b.id)
               }}
             >
-              <strong>{b.name}</strong>
+              <span className="build-summary">
+                <strong>{b.name}</strong>
+                <time dateTime={new Date(b.stamp).toISOString()}>
+                  Last updated {updatedAt.format(b.stamp)}
+                </time>
+              </span>
               <span>
                 {b.parts.map((p) => (find(p.id)?.name ?? p.id) + ' · rev ' + p.version).join(' / ')}
               </span>
@@ -242,14 +242,7 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
   const layout = plan(parts, products)
   const { host, digital, conflict } = layout
   function replace(next: Part[]) {
-    const nextPins = plan(next, products).digital
-    const clear = next.some((part) => part.pin && !nextPins.includes(part.pin))
-    if (clear && !confirm('This change clears unavailable GPIO assignments. Continue?')) return
-    edit({
-      ...draft!,
-      parts: next.map((p) => (p.pin && !nextPins.includes(p.pin) ? { ...p, pin: '' } : p)),
-    })
-    fail('')
+    if (replaceParts(next)) fail('')
   }
   return (
     <form
@@ -292,36 +285,49 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
           {parts.map((part, i) => {
             const p = find(part.id)!
             const profile = layout.profiles[i]
-            const optional = profile.fixed.filter((f) => f.source.optional)
-            const addressable = !profile.host && profile.buses.some((b) => b.bus === 'I²C')
+            const { optional, addressable, gpio, externalSupply } = buildOptions(profile)
             const update = (change: Partial<Part>) =>
               replace(parts.map((v, j) => (i === j ? { ...v, ...change } : v)))
             return (
               <div className="build-part" key={i}>
-                <strong>
-                  {p.name} · #{i + 1}
-                  {p.archived ? ' (archived)' : ''}
-                </strong>
+                <div className="part-heading">
+                  {cover(p, part.version)}
+                  <div>
+                    <strong>
+                      {componentLink(p, part.version)} · #{i + 1}
+                      {p.archived ? ' (archived)' : ''}
+                    </strong>
+                    <label className="part-revision">
+                      Revision
+                      <select
+                        aria-label={p.name + ' revision'}
+                        disabled={p.archived || p.versions.length === 1}
+                        value={part.version}
+                        onChange={(e) =>
+                          update({
+                            version: e.target.value,
+                            address: undefined,
+                            optionalPins: undefined,
+                          })
+                        }
+                      >
+                        {p.versions.map((v) => (
+                          <option key={v}>{v}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    className="remove-part"
+                    title={'Remove ' + p.name}
+                    aria-label={'Remove ' + p.name}
+                    onClick={() => replace(parts.filter((_, j) => j !== i))}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </div>
                 <div className="build-row">
-                  <label>
-                    Revision
-                    <select
-                      aria-label={p.name + ' revision'}
-                      disabled={p.archived}
-                      value={part.version}
-                      onChange={(e) =>
-                        update({
-                          version: e.target.value,
-                          address: undefined,
-                          optionalPins: undefined,
-                        })
-                      }
-                    >
-                      {p.versions.map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                    </select>
-                  </label>
                   {addressable && profile.addresses.length > 1 && (
                     <label>
                       I²C address
@@ -336,11 +342,7 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
                       </select>
                     </label>
                   )}
-                  {(part.pin ||
-                    (host &&
-                      digital.length > 0 &&
-                      !profile.host &&
-                      (profile.data || (!profile.fixed.length && !profile.buses.length)))) && (
+                  {(part.pin || (host && digital.length > 0 && gpio)) && (
                     <label>
                       Exclusive GPIO
                       <select
@@ -365,15 +367,8 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
                       </select>
                     </label>
                   )}
-                  <button
-                    type="button"
-                    aria-label={'Remove ' + p.name}
-                    onClick={() => replace(parts.filter((_, j) => j !== i))}
-                  >
-                    Remove
-                  </button>
                 </div>
-                {!profile.host && (layout.rail || part.externalSupply) && (
+                {externalSupply && (layout.rail || part.externalSupply) && (
                   <div className="build-option">
                     <label className="inline">
                       <input
@@ -427,39 +422,10 @@ export function Workbench({ products, builds, save, buildId, openBuild }: Props)
               </div>
             )
           })}
-          <label>
-            Add component
-            <select
-              aria-label="Add component"
-              value=""
-              onChange={(e) => {
-                const p = find(e.target.value)
-                if (p) {
-                  const version = latest(p)
-                  const profile = connections(p, version)
-                  const address =
-                    !profile.host &&
-                    profile.buses.some((b) => b.bus === 'I²C') &&
-                    profile.addresses.length > 1
-                      ? (profile.addresses.find((a) => !layout.addresses.has(a)) ??
-                        profile.addresses[0])
-                      : undefined
-                  const pin = profile.data?.key === 'Digital bus' ? (layout.free[0] ?? '') : ''
-                  replace([...parts, { id: p.id, version, pin, address }])
-                }
-              }}
-            >
-              <option value="" disabled>
-                Choose from catalog…
-              </option>
-              {available.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {latest(p)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p>New selections use the last revision added. Saving keeps the revisions shown.</p>
+          <button type="button" onClick={openCatalog} disabled={busy}>
+            <Icon name="plus" />
+            Add component from catalog
+          </button>
           {conflict && <p role="alert">{conflict}</p>}
           {message}
         </section>

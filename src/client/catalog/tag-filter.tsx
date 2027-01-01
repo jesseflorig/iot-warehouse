@@ -39,6 +39,14 @@ export function TagFilter({
   return (
     <div
       className="tag-filter"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) event.preventDefault()
+      }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return
+        input.current?.focus()
+        setOpen(!open)
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
           setOpen(false)

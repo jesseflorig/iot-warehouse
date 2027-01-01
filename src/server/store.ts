@@ -80,6 +80,11 @@ export function warehouse(root: string, fetchFile = download) {
     const defaults = seed()
     for (const p of products) {
       const base = defaults.find((x) => x.id === p.id)
+      if (p.id === 'poe' && base && p.name === 'PoE Ethernet Expansion Board') {
+        p.name = base.name
+        p.stamp++
+        db.prepare('UPDATE products SET body=? WHERE id=?').run(JSON.stringify(p), p.id)
+      }
       if (!base?.technical || !p.versions.includes('1') || base.name !== p.name) continue
       const current = p.technical?.find((s) => s.version === '1')
       if (version === 3 || p.technical) {
