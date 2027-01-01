@@ -16,11 +16,15 @@ in the browser, with Node's built-in HTTP and SQLite modules on the server.
 
 ```sh
 npm ci --ignore-scripts   # Install the locked dependencies
+npm run dev               # HMR and React Fast Refresh at http://127.0.0.1:4318
 npm start                 # Build and serve at http://127.0.0.1:4317
 npm run check             # Type check, build and run the tests
 ```
 
-Set `WAREHOUSE_HOME` to a temporary directory when trying changes, so the usual catalog is untouched.
+Use `npm run dev` for UI development. Reuse the running HMR server when possible. Restart it after
+server changes. See [Live development](README.md#live-development) for workspace settings.
+For production previews with `npm start`, set `WAREHOUSE_HOME` to a temporary directory to protect
+the usual catalog.
 
 ## Git workflow
 
