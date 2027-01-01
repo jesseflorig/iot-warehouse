@@ -73,7 +73,7 @@ export function warehouse(root: string, fetchFile = download) {
     const products: Product[] =
       version === 3
         ? db
-            .prepare("SELECT body FROM products WHERE id IN ('feather', 'poe')")
+            .prepare("SELECT body FROM products WHERE id IN ('feather', 'poe', 'shim')")
             .all()
             .map((row) => JSON.parse(String(row.body)))
         : catalog().products
@@ -88,7 +88,7 @@ export function warehouse(root: string, fetchFile = download) {
           continue
         if (
           !current ||
-          !['feather', 'poe'].includes(p.id) ||
+          !['feather', 'poe', 'shim'].includes(p.id) ||
           p.model !== base.model ||
           p.maker !== base.maker
         )

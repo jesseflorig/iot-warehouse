@@ -248,6 +248,22 @@ export function populate(p: Product, legacyV3 = false) {
       verified('Board aliases', 'Pin mapping', 'Analog inputs', {
         pins: ['A0 GP29', 'A1 GP28', 'A2 GP27', 'A3 GP26'],
       })
+      if (!legacyV3)
+        verified('Board aliases · D4–D25', 'Pin mapping', 'Feather digital header', {
+          reviewed: '2027-01-01',
+          pins: [
+            'D4 GP6',
+            'D5 GP18',
+            'D6 GP19',
+            'D9 GP20',
+            'D10 GP21',
+            'D11 GP15',
+            'D12 GP14',
+            'D13 GP22',
+            'D24 GP24',
+            'D25 GP25',
+          ],
+        })
       notes = 'Feather labels and raw GPIO numbers differ. D10 maps to GP21.'
       break
     case 'poe':

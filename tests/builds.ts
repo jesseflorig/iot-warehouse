@@ -13,15 +13,15 @@ test('baseline copies retain pinned revisions and edits independently across res
   const root = temp()
   let w = warehouse(root)
   const host = w.catalog().products.find((p) => p.id === 'feather')!
-  const a = newBuild(true)
-  const b = newBuild(true)
+  const a = newBuild('Baseline')
+  const b = newBuild('Baseline')
   a.name = 'First'
   b.name = 'Second'
   w.saveBuild(a)
   const first = w.builds()[0]
   const revised = await w.save({ ...host, versions: ['1', '2', '10'] })
   assert.equal(latest(revised), '10')
-  assert.equal(newBuild(true).parts[0].version, '1')
+  assert.equal(newBuild('Baseline').parts[0].version, '1')
   b.parts[0].version = '2'
   assert.equal(a.parts[0].version, '1')
   w.saveBuild(b)
@@ -32,7 +32,7 @@ test('baseline copies retain pinned revisions and edits independently across res
   w = warehouse(root)
   const [updated, second] = w.builds()
   assert.equal(updated.name, 'Updated')
-  assert.deepEqual(updated.parts, newBuild(true).parts)
+  assert.deepEqual(updated.parts, newBuild('Baseline').parts)
   assert.ok(
     plan(updated.parts, w.catalog().products).resources.some(
       (r) => r.gpio === 'GP10' && r.uses.length === 1,
@@ -47,7 +47,7 @@ test('baseline copies retain pinned revisions and edits independently across res
 
 test('exclusive pins follow the Wing and other assigned parts', () => {
   const w = warehouse(temp())
-  const b = newBuild(true)
+  const b = newBuild('Baseline')
   b.name = 'Bench'
   b.parts.push({ id: 'dht', version: '1', pin: 'GP10' })
   assert.throws(() => w.saveBuild(b), /GP10/)
@@ -67,7 +67,7 @@ test('exclusive pins follow the Wing and other assigned parts', () => {
 
 test('build references prevent dangling revisions and permit archived builds to reopen', () => {
   const w = warehouse(temp())
-  const b = newBuild(true)
+  const b = newBuild('Baseline')
   b.name = 'Saved'
   assert.throws(() => w.saveBuild({ ...b, parts: [] }), /component/)
   assert.throws(
@@ -91,7 +91,7 @@ test('build references prevent dangling revisions and permit archived builds to 
 test('sensor address choices share hardware lines and survive a restart', () => {
   const root = temp()
   let w = warehouse(root)
-  const b = newBuild(true)
+  const b = newBuild('Baseline')
   b.name = 'Two sensors'
   b.parts.push(
     { id: 'bh1750', version: '1', pin: '', address: '0x23' },
@@ -139,7 +139,7 @@ test('a different board revision maps fixed pins through its own header and alia
     versions: ['1', 'B'],
     technical: [...original.technical!, second],
   })
-  const b = newBuild(true)
+  const b = newBuild('Baseline')
   b.name = 'Variant'
   b.parts[0].version = 'B'
   const preview = () => plan(b.parts, w.catalog().products)
@@ -165,7 +165,7 @@ test('supply and signal limits are independent and require reviewed evidence', (
   const products = w.catalog().products
   const host = products.find((p) => p.id === 'feather')!.technical![0].specs
   const module = products.find((p) => p.id === 'dht')!.technical![0].specs
-  const b = newBuild(true)
+  const b = newBuild('Baseline')
   b.parts.push({ id: 'dht', version: '1', pin: 'GP6' })
   const results = () => plan(b.parts, products).checks.filter((c) => c.part === 2)
   assert.ok(results().some((c) => c.result === 'Unknown' && c.message.includes('Signal')))
@@ -185,7 +185,7 @@ test('supply and signal limits are independent and require reviewed evidence', (
 test('ambiguous signals and unreviewed address text stay unknown', () => {
   const w = warehouse(temp())
   const products = w.catalog().products
-  const parts = newBuild(true).parts
+  const parts = newBuild('Baseline').parts
   const wing = products.find((p) => p.id === 'poe')!.technical![0].specs
   const board = products.find((p) => p.id === 'feather')!.technical![0].specs
   wing.find((r) => r.key === 'I²C address')!.value = '0x50–0x57'
@@ -203,7 +203,7 @@ test('ambiguous signals and unreviewed address text stay unknown', () => {
 test('resource checks follow the catalog even when product IDs change', () => {
   const w = warehouse(temp())
   const products = w.catalog().products
-  const b = newBuild(true)
+  const b = newBuild('Baseline')
   for (const part of b.parts) {
     const p = products.find((p) => p.id === part.id)!
     p.id = part.id = 'replacement-' + p.id
@@ -221,11 +221,53 @@ test('UART crosses TX and RX and remains exclusive even if marked shared', () =>
   const products = w.catalog().products
   const sensor = products.find((p) => p.id === 'dht')!
   sensor.technical![0].specs = [{ key: 'UART', value: 'Serial', pins: ['TX', 'RX'], shared: true }]
-  const parts = newBuild(true).parts
+  const parts = newBuild('Baseline').parts
   parts.push({ id: sensor.id, version: '1', pin: '' })
   const layout = plan(parts, products)
   assert.equal(layout.resources.find((r) => r.gpio === 'GP1')?.uses[0].role, 'TX')
   assert.equal(layout.resources.find((r) => r.gpio === 'GP0')?.uses[0].role, 'RX')
   assert.match(plan([...parts, parts[2]], products).conflict, /GP1/)
+  w.close()
+})
+
+test('Slim pins the Shim and Wing independently and resolves their shared header', () => {
+  const root = temp()
+  let w = warehouse(root)
+  const b = newBuild('Slim')
+  b.name = 'Slim test'
+  assert.deepEqual(
+    b.parts.map((p) => [p.id, p.version]),
+    [
+      ['shim', '1'],
+      ['poe', '1'],
+    ],
+  )
+  const mapping = () => plan(b.parts, w.catalog().products)
+  const result = mapping()
+  assert.equal(result.conflict, '')
+  assert.equal(result.addresses.get('0x50'), 1)
+  const active = result.resources.filter((r) => r.uses.length).map((r) => [r.gpio, r.uses[0].role])
+  for (const [gpio, role] of [
+    ['GP10', 'SCK'],
+    ['GP11', 'MOSI'],
+    ['GP12', 'MISO'],
+    ['GP16', 'SDA'],
+    ['GP17', 'SCL'],
+  ])
+    assert.equal(active.find(([pin]) => pin === gpio)?.[1], role)
+  assert.equal(result.resources.filter((r) => r.gpio === 'GP21').length, 1)
+  assert.ok(!result.free.includes('GP21'))
+  assert.ok(result.free.includes('GP14'))
+  b.parts[1].optionalPins = ['D12']
+  assert.ok(!mapping().free.includes('GP14'))
+  b.parts.push({ id: 'dht', version: '1', pin: 'GP21' })
+  assert.throws(() => w.saveBuild(b), /GP21/)
+  b.parts[2].pin = 'GP6'
+  w.saveBuild(b)
+  w.close()
+  w = warehouse(root)
+  assert.deepEqual(w.builds()[0].parts, b.parts)
+  assert.equal(newBuild('Slim').parts.length, 2)
+  assert.equal(newBuild('Baseline').parts[0].id, 'feather')
   w.close()
 })

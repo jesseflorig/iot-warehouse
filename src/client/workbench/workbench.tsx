@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { Art, Icon } from '../art/art.tsx'
-import { baselineName, latest, newBuild, type Build, type Part } from '../../shared/builds.ts'
+import {
+  templates,
+  type Template,
+  latest,
+  newBuild,
+  type Build,
+  type Part,
+} from '../../shared/builds.ts'
 import { plan, connections } from '../../shared/connections.ts'
 import { Wiring } from './wiring.tsx'
 import type { Product } from '../../shared/model.ts'
@@ -18,7 +25,9 @@ export function Workbench({ products, builds, save }: Props) {
   const [error, fail] = useState('')
   const find = (id: string) => products.find((p) => p.id === id)
   const available = products.filter((p) => !p.archived).sort((a, b) => a.name.localeCompare(b.name))
-  const template = newBuild(true)
+  const [selected, select] = useState<Template>('Baseline')
+  const template = newBuild(selected)
+  const board = templates[selected]
   const missing = template.parts.filter((part) => {
     const p = find(part.id)
     return !p || p.archived || !p.versions.includes(part.version)
@@ -63,15 +72,22 @@ export function Workbench({ products, builds, save }: Props) {
         {message}
         <div className="bench-grid">
           <section className="baseline">
-            <small>BASELINE TEMPLATE · V1</small>
-            <h2>{baselineName}</h2>
+            <div className="template-options" role="group" aria-label="Build template">
+              {(Object.keys(templates) as Template[]).map((key) => (
+                <button key={key} aria-pressed={selected === key} onClick={() => select(key)}>
+                  {key}
+                </button>
+              ))}
+            </div>
+            <small>{selected.toUpperCase()} TEMPLATE · V1</small>
+            <h2>{board.name} + PoE</h2>
             <div className="pair">
               {template.parts.map((part) => (
                 <div key={part.id}>
                   <div className="picture">
                     <Art id={part.id} />
                   </div>
-                  <strong>{part.id === 'feather' ? 'Feather RP2040' : 'PoE-FeatherWing'}</strong>
+                  <strong>{part.id === board.host ? board.name : 'PoE-FeatherWing'}</strong>
                   <p>Revision {part.version}</p>
                 </div>
               ))}

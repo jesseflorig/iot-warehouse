@@ -34,15 +34,17 @@ Try finding a light sensor in the starter catalog.
 
 ## Plan a build
 
-Open **Workbench** and choose **Use template** for the Feather RP2040 and PoE-FeatherWing, or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
+Open **Workbench** and select **Baseline** (Feather RP2040) or **Slim** (RP2040 Shim). Both pair the board with the Silicognition PoE-FeatherWing. Choose **Use template** to start a copy or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
 
-The v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
+Each v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
 
-The template assumes a closed SJCS jumper and open SJIRQ jumper with polling. **Use D12** reserves the optional interrupt line in the plan. It does not change the hardware. Deleting a build keeps its catalog components.
+Both templates assume a closed SJCS jumper and open SJIRQ jumper with polling. **Use D12** reserves the optional interrupt line in the plan. It does not change the hardware. Deleting a build keeps its catalog components.
 
 ### Try the connection map
 
-Add **Ambient Light Sensor** and **Temperature and Humidity Sensor** to a copy of the template. With the starter profiles, the BH1750 shares SDA and SCL with the Wing’s MAC EEPROM at `0x50`. Check the proposed `0x23` address against the module’s ADDR setting. The DHT22 gets the first free reviewed digital pin, normally D4 / GP6. Change it to GP10 to see the chip-select conflict, then choose a free pin to save.
+On [Slim](docs/rp2040-shim.md), GP10 is the SPI clock, D10 selects Ethernet on GP21 and D12 maps to GP14. The MAC EEPROM shares GP16 and GP17.
+
+Add **Ambient Light Sensor** and **Temperature and Humidity Sensor** to a copy of **Baseline**. With the starter profiles, the BH1750 shares SDA and SCL with the Wing’s MAC EEPROM at `0x50`. Check the proposed `0x23` address against the module’s ADDR setting. The DHT22 gets the first free reviewed digital pin, normally D4 / GP6. Change it to GP10 to see the chip-select conflict, then choose a free pin to save.
 
 The map follows the selected revisions’ **Edit specifications** fields. Component numbers identify each instance. The browser and server check the same assignments. A conflict blocks saving. Unknowns allow an incomplete draft and require review before wiring.
 
@@ -135,7 +137,7 @@ npm run check
 
 This runs TypeScript checks, builds the production interface and runs the Node test suite. Tests use temporary workspaces. To run the optional browser workflow after building, use `node tests/browser.mjs` with an existing Playwright installation. Set `PLAYWRIGHT_PATH` to its absolute package directory if necessary. Set `CHROME_CHANNEL=chrome` to use installed Chrome.
 
-- [Starter catalog](src/data/seed.ts) and [technical profiles](src/data/profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040 and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
+- [Starter catalog](src/data/seed.ts) and [technical profiles](src/data/profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040, RP2040 Shim and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
 - [Component illustration guide](docs/component-art.md) covers SVG conventions and visual review.
 - [RP2040 Shim pin reference](docs/rp2040-shim.md) maps Feather labels to raw GPIO numbers.
 

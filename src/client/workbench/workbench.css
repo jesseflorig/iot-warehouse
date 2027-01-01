@@ -182,3 +182,25 @@ section.build-row {
 .bench label.inline {
   flex-direction: row;
 }
+
+.template-options {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  padding: 4px;
+  background: #101012;
+  border-radius: 10px;
+}
+.template-options button {
+  flex: 1;
+  justify-content: center;
+  color: var(--dim);
+  background: transparent;
+  border-color: transparent;
+}
+.template-options button:hover,
+.template-options button[aria-pressed='true'] {
+  color: white;
+  background: #303034;
+  border-color: #444448;
+}
