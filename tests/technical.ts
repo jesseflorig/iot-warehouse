@@ -116,7 +116,7 @@ test('Feather and PoE profiles separate shared buses from exclusive jumper signa
 test('v3 upgrade preserves edits, other revisions and source IDs across restarts', () => {
   const root = temp()
   const w = warehouse(root)
-  const parts = w.catalog().products.filter((p) => ['poe', 'feather'].includes(p.id))
+  const parts = w.catalog().products.filter((p) => ['poe', 'feather', 'shim'].includes(p.id))
   w.close()
   const db = new DatabaseSync(join(root, 'warehouse.sqlite'))
   for (const p of parts) {
@@ -139,10 +139,35 @@ test('v3 upgrade preserves edits, other revisions and source IDs across restarts
         assert.equal(p.stamp, old.stamp + 1)
         assert.deepEqual(sheet(p, 'B'), sheet(old, 'B'))
         assert.deepEqual(p.attachments.slice(0, 2), old.attachments)
-        assert.equal(p.attachments.length, 3)
-        assert.ok(sheet(p, '1').specs.some((r) => r.value === '0x50'))
+        if (p.id === 'shim') {
+          assert.deepEqual(p.attachments, old.attachments)
+          assert.ok(
+            sheet(p, '1').specs.some(
+              (r) => r.pins?.includes('D10 GP21') && r.pins.includes('D12 GP14'),
+            ),
+          )
+        } else {
+          assert.equal(p.attachments.length, 3)
+          assert.ok(sheet(p, '1').specs.some((r) => r.value === '0x50'))
+        }
       }
     }
     store.close()
+  }
+})
+
+test('only the original PoE starter name is renamed on upgrade', () => {
+  for (const name of ['PoE Ethernet Expansion Board', 'Custom Wing']) {
+    const root = temp()
+    const initial = warehouse(root)
+    const poe = initial.catalog().products.find((p) => p.id === 'poe')!
+    initial.close()
+    const db = new DatabaseSync(join(root, 'warehouse.sqlite'))
+    db.prepare('UPDATE products SET body=? WHERE id=?').run(JSON.stringify({ ...poe, name }), poe.id)
+    db.close()
+    const upgraded = warehouse(root)
+    assert.deepEqual(upgraded.catalog().products.find((p) => p.id === 'poe'),
+      name === 'Custom Wing' ? { ...poe, name } : { ...poe, stamp: poe.stamp + 1 })
+    upgraded.close()
   }
 })

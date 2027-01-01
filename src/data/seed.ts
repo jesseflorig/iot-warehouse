@@ -23,7 +23,7 @@ const parts: [string, string, string, number, string, string, string][] = [
   ],
   [
     'poe',
-    'PoE Ethernet Expansion Board',
+    'PoE FeatherWing',
     'Silicognition',
     14,
     'PoE, Ethernet, W5500, FeatherWing',

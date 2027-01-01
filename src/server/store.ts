@@ -1,4 +1,5 @@
-import { pinConflict, type Build } from '../shared/builds.ts'
+import { plan } from '../shared/connections.ts'
+import type { Build } from '../shared/builds.ts'
 import { validateSheets } from './validate-technical.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -72,13 +73,18 @@ export function warehouse(root: string, fetchFile = download) {
     const products: Product[] =
       version === 3
         ? db
-            .prepare("SELECT body FROM products WHERE id IN ('feather', 'poe')")
+            .prepare("SELECT body FROM products WHERE id IN ('feather', 'poe', 'shim')")
             .all()
             .map((row) => JSON.parse(String(row.body)))
         : catalog().products
     const defaults = seed()
     for (const p of products) {
       const base = defaults.find((x) => x.id === p.id)
+      if (p.id === 'poe' && base && p.name === 'PoE Ethernet Expansion Board') {
+        p.name = base.name
+        p.stamp++
+        db.prepare('UPDATE products SET body=? WHERE id=?').run(JSON.stringify(p), p.id)
+      }
       if (!base?.technical || !p.versions.includes('1') || base.name !== p.name) continue
       const current = p.technical?.find((s) => s.version === '1')
       if (version === 3 || p.technical) {
@@ -87,7 +93,7 @@ export function warehouse(root: string, fetchFile = download) {
           continue
         if (
           !current ||
-          !['feather', 'poe'].includes(p.id) ||
+          !['feather', 'poe', 'shim'].includes(p.id) ||
           p.model !== base.model ||
           p.maker !== base.maker
         )
@@ -150,17 +156,30 @@ export function warehouse(root: string, fetchFile = download) {
       check(Array.isArray(input.parts) && input.parts.length, 'Add a component first.')
       const products = catalog().products
       const retained = [...(old?.parts ?? [])]
-      const parts = input.parts.map(({ id, version, pin }) => {
-        const p = products.find((p) => p.id === id)
-        check(p && p.versions.includes(version), 'Component or revision unavailable.')
-        if (p.archived) {
-          const match = retained.findIndex((part) => part.id === id && part.version === version)
-          check(match >= 0, 'Restore archived components before adding them.')
-          retained.splice(match, 1)
-        }
-        return { id, version, pin: str(pin) }
-      })
-      const conflict = pinConflict(parts)
+      const parts = input.parts.map(
+        ({ id, version, pin, address, optionalPins, externalSupply }) => {
+          const p = products.find((p) => p.id === id)
+          check(p && p.versions.includes(version), 'Component or revision unavailable.')
+          if (p.archived) {
+            const match = retained.findIndex((part) => part.id === id && part.version === version)
+            check(match >= 0, 'Restore archived components before adding them.')
+            retained.splice(match, 1)
+          }
+          check(externalSupply === undefined || typeof externalSupply === 'boolean')
+          check(optionalPins === undefined || Array.isArray(optionalPins), 'Invalid optional pins')
+          return {
+            id,
+            version,
+            pin: str(pin),
+            ...(externalSupply ? { externalSupply } : {}),
+            ...(address === undefined ? {} : { address: required(address) }),
+            ...(optionalPins === undefined
+              ? {}
+              : { optionalPins: [...new Set(optionalPins.map(required))] }),
+          }
+        },
+      )
+      const { conflict } = plan(parts, products)
       check(!conflict, conflict)
       const build: Build = {
         id: old?.id ?? randomUUID(),

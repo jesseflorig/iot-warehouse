@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, type RequestListener } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +22,7 @@ export function app(
   openFile = async (path: string) => {
     await promisify(execFile)('/usr/bin/open', [path])
   },
+  frontend?: RequestListener,
 ) {
   const store = warehouse(root)
   const server = createServer(async (req, res) => {
@@ -45,6 +46,7 @@ export function app(
       const url = req.url!
       if (req.method === 'GET') {
         if (url === '/api') return json({ ...store.catalog(), builds: store.builds() })
+        if (frontend && !url.startsWith('/image/')) return frontend(req, res)
         let file: string, ext: string
         if (url === '/warehouse.svg' || url === '/favicon.svg') {
           file = 'dist' + url

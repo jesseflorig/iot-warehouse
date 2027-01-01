@@ -1,8 +1,10 @@
+import { BuildOptions } from './workbench/build-options.tsx'
+import { connections } from '../shared/connections.ts'
+import { useDraft } from './workbench/draft.ts'
 import { Workbench } from './workbench/workbench.tsx'
 import { latest, type Build } from '../shared/builds.ts'
 import { TagFilter } from './catalog/tag-filter.tsx'
 import { Specs } from './catalog/specs.tsx'
-import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
 import { Art, Icon } from './art/art.tsx'
 import { Editor } from './catalog/editor.tsx'
@@ -37,12 +39,13 @@ async function api(path = '/api', body?: unknown) {
   return data
 }
 type Edit = { initial: Product; section: string; version: string }
-function App() {
+export function App() {
   const [data, setData] = useState<Catalog & { builds: Build[] }>({
     products: [],
     versions: [],
     builds: [],
   })
+  const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState(() => readView(new URL(location.href)))
   const { id, tab, category, query, tags } = view
   const [edit, editor] = useState<Edit>()
@@ -50,6 +53,7 @@ function App() {
   const [collapsed, toggle] = useState(() => localStorage.getItem('sidebar') === 'collapsed')
   async function refresh() {
     setData(await api())
+    setLoaded(true)
     fail('')
   }
   useEffect(() => {
@@ -62,9 +66,18 @@ function App() {
   }, [])
   const { products, versions } = data
   const active = products.filter((p) => !p.archived)
-  const p = products.find((item) => item.id === id)
+  const p = view.route === 'Workbench' ? undefined : products.find((item) => item.id === id)
   const route = p ? (p.archived ? 'Archive' : 'Catalog') : view.route
   const version = p?.versions.includes(view.version) ? view.version : p ? latest(p) : ''
+  const buildId = route === 'Workbench' ? id : view.build
+  const { draft, edit: editBuild, replace, add } = useDraft(
+    loaded && buildId ? buildId : '', data.builds, products,
+  )
+  const buildLabel = !loaded ? 'Loading build…' : draft ? draft.name.trim() || 'Untitled build' : 'Build unavailable'
+  const bench: View = {
+    route: 'Workbench', id: '', version: '', tab: 'Overview', category: '', query: '', tags: [],
+  }
+  const editorView = { ...bench, id: buildId ?? '' }
   const home = route === 'Dashboard'
   const groups = [...new Set(active.map((x) => x.category.split(' / ')[0]))].sort()
   const list = products.filter(
@@ -95,7 +108,10 @@ function App() {
   }
   function navigate(to: Page, c = '', q = '', replace = false, filters: string[] = []) {
     visit(
-      { route: to, tags: filters, category: c, query: q, id: '', version: '', tab: 'Overview' },
+      {
+        build: to === 'Catalog' ? buildId || undefined : undefined,
+        route: to, tags: filters, category: c, query: q, id: '', version: '', tab: 'Overview',
+      },
       replace,
     )
     window.scrollTo(0, 0)
@@ -105,6 +121,8 @@ function App() {
   }
   function show(item: Product, add = false, r = '', next: Tab = 'Overview', clear = false) {
     visit({
+      build: view.build,
+      fromCatalog: !!view.build && (!id || view.fromCatalog),
       id: item.id,
       version: r || latest(item),
       tab: next,
@@ -159,24 +177,45 @@ function App() {
       </div>
     )
   }
+  function addAction(item: Product, revision: string, quick = false) {
+    if (!draft || item.archived) return null
+    const count = draft.parts.filter((part) => part.id === item.id).length
+    return (
+      <div className="add-to-build">
+        <button
+          className={quick ? '' : 'primary'}
+          aria-label={quick ? 'Quick add ' + item.name : 'Add to build'}
+          title={'Add ' + item.name + ' · revision ' + revision + ' to ' + buildLabel}
+          onClick={() => add(item, revision)}
+        >
+          <Icon name="plus" />
+          {quick ? 'Quick add' : 'Add to build'}
+        </button>
+        <small role="status">{count > 0 && count + ' in build'}</small>
+      </div>
+    )
+  }
   function gallery(items: Product[]) {
     return (
       <div className="gallery">
         {items.map((item) => (
-          <button className="card" key={item.id} onClick={() => show(item)}>
-            {cover(item)}
-            <div className="info">
-              <small>{cardCategory(item.category)}</small>
-              <strong>{item.name}</strong>
-              <span>{item.maker || 'Unspecified maker'}</span>
-            </div>
-          </button>
+          <div className="card" key={item.id}>
+            <button className="card-detail" onClick={() => show(item)}>
+              {cover(item)}
+              <div className="info">
+                <small>{cardCategory(item.category)}</small>
+                <strong>{item.name}</strong>
+                <span>{item.maker || 'Unspecified maker'}</span>
+              </div>
+            </button>
+            {addAction(item, latest(item), true)}
+          </div>
         ))}
         {!items.length && <p>No components here yet.</p>}
       </div>
     )
   }
-  function crumb(label: string, next: View) {
+  function viewLink(label: string, next: View) {
     return (
       <a
         href={href(next)}
@@ -201,9 +240,9 @@ function App() {
   }
   const dashboardTags = home ? groupedTags(active) : []
   const docs = active.flatMap((x) => x.attachments)
-  const stats: [string, string, number][] = [
+  const stats: [string, string, number, Page?][] = [
+    ['layers', 'Builds', data.builds.length, 'Workbench'],
     ['chip', 'Components', active.length],
-    ['layers', 'Versions', active.reduce((n, x) => n + x.versions.length, 0)],
     ['file', 'Attachments', docs.length],
     ['tag', 'Tags', tagCount(active)],
   ]
@@ -247,7 +286,7 @@ function App() {
           <nav className="breadcrumbs" aria-label="Breadcrumb">
             {!home && (
               <>
-                {crumb('Dashboard', {
+                {viewLink('Dashboard', {
                   route: 'Dashboard',
                   tags: [],
                   category: '',
@@ -259,17 +298,35 @@ function App() {
                 <span aria-hidden="true">/</span>
               </>
             )}
-            {p ? (
+            {view.build && (
               <>
-                {crumb(route, { ...view, route, id: '', version: '', tab: 'Overview' })}
+                {viewLink('Workbench', bench)}
                 <span aria-hidden="true">/</span>
+                {viewLink(buildLabel, editorView)}
+                <span aria-hidden="true">/</span>
+              </>
+            )}
+            {route === 'Workbench' && id ? (
+              <>
+                {viewLink('Workbench', bench)}
+                <span aria-hidden="true">/</span>
+                <b aria-current="page" title={buildLabel}>{buildLabel}</b>
+              </>
+            ) : p ? (
+              <>
+                {(!view.build || view.fromCatalog) && (
+                  <>
+                    {viewLink(route, { ...view, route, id: '', version: '', tab: 'Overview' })}
+                    <span aria-hidden="true">/</span>
+                  </>
+                )}
                 {tab === 'Overview' ? (
                   <b aria-current="page" title={p.name}>
                     {p.name}
                   </b>
                 ) : (
                   <>
-                    {crumb(p.name, { ...view, route, tab: 'Overview' })}
+                    {viewLink(p.name, { ...view, route, tab: 'Overview' })}
                     <span aria-hidden="true">/</span>
                     <b aria-current="page">{tab}</b>
                   </>
@@ -300,6 +357,9 @@ function App() {
         </div>
         <article>
           {error && <p role="alert">{error}</p>}
+          {view.build && (
+            <div className="back-to-editor">{viewLink('Back to Build Editor', editorView)}</div>
+          )}
           {!p && route !== 'Workbench' && (
             <header>
               <div>
@@ -310,9 +370,39 @@ function App() {
               </div>
               <button className="primary" onClick={create}>
                 <Icon name="plus" />
-                Add component
+                {view.build ? 'New catalog component' : 'Add component'}
               </button>
             </header>
+          )}
+          {loaded && route === 'Workbench' && (
+            <Workbench
+              cover={cover}
+              key={id}
+              buildId={id}
+              draft={draft}
+              edit={editBuild}
+              replaceParts={replace}
+              openCatalog={() => navigate('Catalog')}
+              componentLink={(product, revision) =>
+                viewLink(product.name, {
+                  ...bench,
+                  route: product.archived ? 'Archive' : 'Catalog',
+                  id: product.id,
+                  version: revision,
+                  build: buildId,
+                })
+              }
+              openBuild={(nextId) => {
+                visit({ ...bench, id: nextId })
+                window.scrollTo(0, 0)
+              }}
+              products={products}
+              builds={data.builds}
+              save={async (draft, remove) => {
+                await api(remove ? '/delete-build' : '/build', draft)
+                await refresh()
+              }}
+            />
           )}
           {p ? (
             <>
@@ -320,12 +410,13 @@ function App() {
                 <div>
                   <h1>{p.name}</h1>
                   <p>
-                    {[p.maker, p.model === p.name ? '' : p.model, detailCategory(p.category)]
+                    {[p.maker, p.model.replaceAll('-', ' ') === p.name.replaceAll('-', ' ') ? '' : p.model, detailCategory(p.category)]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
                 </div>
                 <div className="row">
+                  {addAction(p, version)}
                   {p.archived ? (
                     <>
                       <button onClick={() => status('restore')}>Restore</button>
@@ -396,6 +487,7 @@ function App() {
                       </div>
                     </div>
                   </div>
+                  <BuildOptions profile={connections(p, version)} />
                   <Specs
                     key={p.id + version}
                     p={p}
@@ -467,20 +559,13 @@ function App() {
                 </>
               )}
             </>
-          ) : route === 'Workbench' ? (
-            <Workbench
-              products={products}
-              builds={data.builds}
-              save={async (draft, remove) => {
-                await api(remove ? '/delete-build' : '/build', draft)
-                await refresh()
-              }}
-            />
-          ) : home ? (
+          ) : route === 'Workbench' && !loaded ? (
+            !error && <p>Loading Workbench…</p>
+          ) : route === 'Workbench' ? null : home ? (
             <>
               <div className="metrics">
-                {stats.map(([icon, title, count]) => (
-                  <button key={title} onClick={() => navigate('Catalog')}>
+                {stats.map(([icon, title, count, destination = 'Catalog']) => (
+                  <button key={title} onClick={() => navigate(destination)}>
                     <span>
                       <Icon name={icon} />
                       {title}
@@ -540,9 +625,11 @@ function App() {
                   onChange={(e) => navigate(route, e.target.value, query, false, tags)}
                 >
                   <option value="">All categories</option>
-                  {[...new Set([...groups, ...products.map((x) => x.category)])].sort().map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
+                  {[...new Set([...groups, ...products.map((x) => x.category)])]
+                    .sort()
+                    .map((g) => (
+                      <option key={g}>{g}</option>
+                    ))}
                 </select>
                 {route === 'Catalog' && (
                   <TagFilter
@@ -573,4 +660,3 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)

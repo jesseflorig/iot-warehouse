@@ -34,11 +34,29 @@ Try finding a light sensor in the starter catalog.
 
 ## Plan a build
 
-Open **Workbench** and choose **Use template** for the Feather RP2040 and PoE-FeatherWing, or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
+Open **Workbench** and select **Baseline** (Feather RP2040) or **Slim** (RP2040 Shim). Both pair the board with the Silicognition PoE-FeatherWing. Choose **Create new build** to start a copy or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
 
-The v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
+Each v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
 
-The factory wiring assumes a closed SJCS jumper and open SJIRQ jumper with polling. The editor reserves GP10 for the Wing and checks duplicate manual GPIO assignments. Other revisions, electrical limits and general bus compatibility require manual review. Deleting a build keeps its catalog components.
+Both templates assume a closed SJCS jumper and open SJIRQ jumper with polling. **Use D12** reserves the optional interrupt line in the plan. It does not change the hardware. Deleting a build keeps its catalog components.
+
+### Try the connection map
+
+On [Slim](docs/rp2040-shim.md), GP10 is the SPI clock, D10 selects Ethernet on GP21 and D12 maps to GP14. The MAC EEPROM shares GP16 and GP17.
+
+Add **Ambient Light Sensor** and **Temperature and Humidity Sensor** to a copy of **Baseline**. With the starter profiles, the BH1750 shares SDA and SCL with the Wing’s MAC EEPROM at `0x50`. Check the proposed `0x23` address against the module’s ADDR setting. The DHT22 gets the first free reviewed digital pin, normally D4 / GP6. Change it to GP10 to see the chip-select conflict, then choose a free pin to save.
+
+The map follows the selected revisions’ **Edit specifications** fields. Component numbers identify each instance. The browser and server check the same assignments. A conflict blocks saving. Unknowns allow an incomplete draft and require review before wiring.
+
+| Specification | Format used by the planner |
+| --- | --- |
+| Host | Choose the Development boards category. Under Pin mapping, enter comma-separated signal pins such as `D4 GP6, D10 GP10`. Labels sharing one GPIO use one resource. |
+| Bus | Use a single interface of each type. Enter host mappings such as `SDA GP2, SCL GP3` and module signals `SDA, SCL`. SPI uses SCK, MOSI and MISO. Mark both sides shared to share lines. UART pairs TX with RX. |
+| I²C address | Enter one 7-bit value such as `0x50` or alternatives such as `0x23 or 0x5C`. Select the physical address in the build. |
+| Exclusive pin | Use a GPIO row with a fixed header label such as `D10` or a Digital bus row with a single signal such as `DATA` for an assignable pin. Mark a jumper-controlled GPIO optional. |
+| Electrical limits | A reviewed host Regulator output is compared with the module Supply voltage range. Select External supply to leave that check unknown. Maximum output voltage on the module and Maximum input voltage on the host check only the module-to-host voltage ceiling. |
+
+A pass covers only the stated check. Verify actual hardware, external power, current draw, bidirectional signaling and any unsupported interfaces separately. The planner does not estimate remaining current or automatically choose between multiple host buses.
 
 ## Add a component
 
@@ -61,7 +79,7 @@ Attach the reference first. In **Edit specifications**, select the source, enter
 - **Partial** means some specifications have been checked.
 - **Unverified** means none have been checked.
 
-A review covers the cited source only. Starter entries include reseller listings and module-family references. Check the exact hardware variant before wiring it. Illustrations are for identification. The app does not perform electrical compatibility checks.
+A review covers the cited source only. Starter entries include reseller listings and module-family references. Check the exact hardware variant before wiring it. Illustrations are for identification. The [connection map](#try-the-connection-map) checks only a subset of electrical limits.
 
 ### Manage files and backups
 
@@ -111,15 +129,21 @@ The interface uses React, TypeScript, Vite and Tailwind CSS. The server uses Nod
 - [src/shared/](src/shared/) holds the models, routes and build rules used by both the browser and server.
 - [src/data/](src/data/) defines the starter catalog and technical profiles.
 
+### Live development
+
+Run `npm run dev` and open [the development server](http://127.0.0.1:4318). Vite updates CSS in place and React Fast Refresh preserves component state across compatible edits. Restart the command after server changes.
+
+The development server uses a new temporary workspace on each start. Set `WAREHOUSE_HOME` to reuse a development workspace and `PORT` to change the port. The Node API and Vite share one loopback address.
+
 ### Checks
 
 ```sh
 npm run check
 ```
 
-This runs TypeScript checks, builds the production interface and runs the Node test suite. Tests use temporary workspaces. To run the optional browser workflow after building, use `node tests/browser.mjs` with an existing Playwright installation. Set `PLAYWRIGHT_PATH` to its absolute package directory if necessary. Set `CHROME_CHANNEL=chrome` to use installed Chrome.
+This runs TypeScript checks, builds the production interface and runs the Node test suite. Tests use temporary workspaces. To run the optional browser workflow after building, use `node tests/browser.mjs` with an existing Playwright installation. Set `PLAYWRIGHT_PATH` to its absolute package directory if necessary. Set `CHROME_CHANNEL=chrome` to use installed Chrome. Set `TEST_DEV=1` to run the browser workflow against Vite.
 
-- [Starter catalog](src/data/seed.ts) and [technical profiles](src/data/profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040 and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
+- [Starter catalog](src/data/seed.ts) and [technical profiles](src/data/profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040, RP2040 Shim and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
 - [Component illustration guide](docs/component-art.md) covers SVG conventions and visual review.
 - [RP2040 Shim pin reference](docs/rp2040-shim.md) maps Feather labels to raw GPIO numbers.
 

@@ -1,0 +1,53 @@
+import type { Profile } from '../../shared/connections.ts'
+
+export function buildOptions(profile: Profile) {
+  return {
+    addressable: !profile.host && profile.buses.some((b) => b.bus === 'I²C'),
+    gpio: !profile.host && (!!profile.data || (!profile.fixed.length && !profile.buses.length)),
+    externalSupply: !profile.host,
+    optional: profile.fixed.filter((f) => f.source.optional),
+  }
+}
+
+export function BuildOptions({ profile }: { profile: Profile }) {
+  const { addressable, gpio, externalSupply, optional } = buildOptions(profile)
+  const { product, addresses } = profile
+  const options: [string, string][] = []
+  if (addressable && addresses.length > 1)
+    options.push(['I²C address', 'Choose ' + addresses.join(' or ') + ' to match the module.'])
+  if (gpio)
+    options.push(['Exclusive GPIO', 'Reserve a digital pin on the host or leave it unassigned.'])
+  if (externalSupply)
+    options.push([
+      'External supply',
+      (product.id === 'poe'
+        ? 'Leave off if the host powers the Wing’s 3.3 V logic. '
+        : 'Enable if a separate source powers this component. ') +
+        'Available when the host has a verified regulator output.',
+    ])
+  for (const { label, source } of optional) {
+    options.push([
+      'Use ' + label,
+      product.id === 'poe' && label === 'D12' && source.location === 'SJIRQ'
+        ? 'Reserve D12 for W5500 interrupts when SJIRQ is bridged. The default is polling with SJIRQ open.'
+        : String(source.value),
+    ])
+  }
+  return (
+    <section className="build-options" aria-label="Build options">
+      <h2>Build options</h2>
+      {options.length ? (
+        <dl>
+          {options.map(([name, description], i) => (
+            <div key={i}>
+              <dt>{name}</dt>
+              <dd>{description}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p>No configurable connections for this revision.</p>
+      )}
+    </section>
+  )
+}

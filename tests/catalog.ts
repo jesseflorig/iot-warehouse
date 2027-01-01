@@ -165,6 +165,7 @@ test('seed once, validate product updates, archive, restore and remove', async (
   assert.equal(items.find((p) => p.id === 'gps')!.category, 'Communication component')
   const poe = items.find((p) => p.id === 'poe')
   assert.equal(poe?.category, 'Expansion board')
+  assert.equal(poe.name, 'PoE FeatherWing')
   assert.equal(poe.tags, 'PoE, Ethernet, W5500, FeatherWing')
   const relay = items.find((p) => p.id === 'relay')
   assert.equal(relay?.name, 'Relay Module')

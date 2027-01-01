@@ -4,6 +4,8 @@ export const tabs = ['Overview', 'Photographs', 'Documents'] as const
 export type Page = (typeof pages)[number]
 export type Tab = (typeof tabs)[number]
 export type View = {
+  build?: string
+  fromCatalog?: boolean
   route: Page
   id: string
   tab: Tab
@@ -14,13 +16,18 @@ export type View = {
 }
 
 export const appPath =
-  /^\/(?:(catalog|archive|workbench(?=\/?$))(?:\/([\w-]+)(?:\/(photographs|documents))?)?\/?)?$/
+  /^\/(?:(?:(catalog|archive)(?:\/([\w-]+)(?:\/(photographs|documents))?)?|(workbench)(?:\/build-editor\/([\w-]+))?)\/?)?$/
 
 export function readView(url: URL): View {
-  const [, section, id = '', tab] = appPath.exec(url.pathname) ?? []
+  const [, section, id = '', tab, workbench, buildId] = appPath.exec(url.pathname) ?? []
+  const build = url.searchParams.get('build')
   return {
-    route: pages.find((page) => page.toLowerCase() === section) ?? 'Dashboard',
-    id,
+    ...(section && build && /^[\w-]+$/.test(build) ? { build } : {}),
+    ...(id && build && url.searchParams.get('from') === 'catalog' ? { fromCatalog: true } : {}),
+    route: workbench
+      ? 'Workbench'
+      : (pages.find((page) => page.toLowerCase() === section) ?? 'Dashboard'),
+    id: buildId ?? id,
     tab: tabs.find((name) => name.toLowerCase() === tab) ?? 'Overview',
     version: id ? (url.searchParams.get('version') ?? url.searchParams.get('revision') ?? '') : '',
     tags: section === 'catalog' ? uniqueTags(url.searchParams.getAll('tag')) : [],
@@ -31,6 +38,8 @@ export function readView(url: URL): View {
 
 export function href(view: View) {
   if (view.route === 'Dashboard') return '/'
+  if (view.route === 'Workbench')
+    return view.id ? '/workbench/build-editor/' + view.id : '/workbench'
   let path = '/' + view.route.toLowerCase()
   const params = new URLSearchParams()
   if (view.id) {
@@ -38,6 +47,8 @@ export function href(view: View) {
     if (view.tab !== 'Overview') path += '/' + view.tab.toLowerCase()
     if (view.version) params.set('version', view.version)
   }
+  if (view.build) params.set('build', view.build)
+  if (view.build && view.id && view.fromCatalog) params.set('from', 'catalog')
   if (view.category) params.set('category', view.category)
   if (view.query) params.set('q', view.query)
   if (view.route === 'Catalog') for (const tag of view.tags) params.append('tag', tag)

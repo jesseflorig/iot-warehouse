@@ -21,10 +21,12 @@ import { Shim } from './shim.tsx'
 const shapes: Record<string, string> = {
   home: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   catalog: 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M8 4l9 5',
+  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5M12 7.5v.25',
   plus: 'M12 5v14M5 12h14',
   search: 'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
   file: 'M5 2h9l5 5v15H5zM13 2v6h6m-10 5h6m-6 4h4',
   tag: 'M3 3h9l10 10-9 9L3 12z M9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
   archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
