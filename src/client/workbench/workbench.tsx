@@ -10,7 +10,7 @@ import {
 import { plan, pinSummary } from '../../shared/connections.ts'
 import { buildOptions } from './build-options.tsx'
 import { Wiring } from './wiring.tsx'
-import type { Product } from '../../shared/model.ts'
+import { categories, type Product } from '../../shared/model.ts'
 import './workbench.css'
 
 const updatedAt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -80,6 +80,13 @@ export function Workbench({
   const overview = !draft && !missing.length ? plan(template.parts, products) : undefined
   const power = overview?.profiles[1].rows.find((r) => r.key === 'Output power' && r.reviewed)
   const flash = overview?.host?.rows.find((r) => r.key === 'Flash' && r.reviewed)
+  function boardCover(build: Build) {
+    for (const part of build.parts) {
+      const product = find(part.id)
+      if (product?.category.split(' / ')[0] === categories[0]) return cover(product, part.version)
+    }
+    return null
+  }
   async function submit(build: Build, remove = false) {
     if (
       busy ||
@@ -215,6 +222,7 @@ export function Workbench({
                 openBuild(b.id)
               }}
             >
+              {boardCover(b)}
               <span className="build-summary">
                 <strong>{b.name}</strong>
                 <time dateTime={new Date(b.stamp).toISOString()}>

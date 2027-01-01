@@ -262,7 +262,13 @@ try {
   assert.match(await updated.innerText(), /^Last updated .+\d/)
   const firstSave = Date.parse(await updated.getAttribute('datetime'))
   assert.ok(Number.isFinite(firstSave))
-  await page.getByText('Vanlab test', { exact: true }).click()
+  const thumbnail = page.locator('.build-card .picture')
+  assert.ok(await thumbnail.locator('[aria-label="Feather RP2040 illustration"]').isVisible())
+  for (const width of [1360, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert.ok(await page.locator('.build-card').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  }
+  await thumbnail.click()
   const editorHeading = page.getByRole('heading', { name: 'Build Editor' })
   await editorHeading.waitFor()
   const editorUrl = page.url()

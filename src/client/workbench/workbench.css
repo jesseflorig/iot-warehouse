@@ -137,7 +137,9 @@
   margin-top: 12px;
 }
 .build-card {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 16px;
   width: 100%;
   padding: 18px 68px 18px 20px;
   border: 1px solid var(--line);
@@ -147,6 +149,27 @@
   text-align: left;
   font-size: inherit;
   overflow-wrap: anywhere;
+}
+.build-card:has(.picture) {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.build-card .picture {
+  grid-row: 1 / 3;
+  aspect-ratio: 1.5;
+  border-radius: 8px;
+}
+@media (max-width: 600px) {
+  .build-card:has(.picture) {
+    grid-template-columns: 66px minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 56px 14px 14px;
+  }
+  .build-card .picture {
+    grid-row: 1;
+  }
+  .build-card .build-summary + span {
+    grid-column: 1 / -1;
+  }
 }
 .build-summary {
   display: flex;
@@ -162,7 +185,6 @@
 .build-card .build-summary + span {
   display: block;
   color: var(--dim);
-  margin-top: 4px;
 }
 .delete-build {
   position: absolute;
