@@ -1,18 +1,8 @@
-import type { plan, Resource } from '../../shared/connections.ts'
+import type { plan } from '../../shared/connections.ts'
 
-function state(row: Resource) {
-  if (row.conflict) return 'Conflict'
-  if (!row.uses.length) return row.reviewed ? 'Available' : 'Unknown'
-  return row.uses.every((u) => u.bus) ? 'Shared' : 'Reserved'
-}
+import { pinState } from '../../shared/connections.ts'
 
-export function Wiring({
-  layout,
-  preview = false,
-}: {
-  layout: ReturnType<typeof plan>
-  preview?: boolean
-}) {
+export function Wiring({ layout }: { layout: ReturnType<typeof plan> }) {
   const { resources, host, profiles, addresses, checks } = layout
   const { free } = layout
   return (
@@ -37,7 +27,7 @@ export function Wiring({
             {resources.map((row) => (
               <div
                 key={row.gpio}
-                data-state={state(row)}
+                data-state={pinState(row)}
                 title={row.uses
                   .map((u) => profiles[u.part].product.name + ' · ' + u.role)
                   .join(', ')}
@@ -45,7 +35,7 @@ export function Wiring({
                 <strong>
                   {row.labels.join(' / ')} <small>{row.gpio}</small>
                 </strong>
-                <span>{state(row)}</span>
+                <span>{pinState(row)}</span>
                 {!!row.uses.length && (
                   <small>
                     {row.uses
@@ -68,7 +58,7 @@ export function Wiring({
           )}
         </>
       )}
-      <details open={!preview}>
+      <details open>
         <summary>
           Connection checks · {checks.filter((c) => c.result === 'Pass').length} passed ·{' '}
           {checks.filter((c) => c.result === 'Unknown').length} unknown

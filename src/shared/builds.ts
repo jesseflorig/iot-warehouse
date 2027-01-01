@@ -12,8 +12,18 @@ export type Build = { id: string; stamp: number; name: string; parts: Part[] }
 
 export const latest = (p: Product) => p.versions.at(-1)!
 export const templates = {
-  Baseline: { host: 'feather', name: 'Feather RP2040' },
-  Slim: { host: 'shim', name: 'RP2040 Shim' },
+  Baseline: {
+    host: 'feather',
+    name: 'Feather RP2040',
+    flash: 8,
+    source: 'https://www.adafruit.com/product/4884',
+  },
+  Slim: {
+    host: 'shim',
+    name: 'RP2040 Shim',
+    flash: 4,
+    source: 'https://silicognition.com/Products/rp2040-shim/',
+  },
 } as const
 export type Template = keyof typeof templates
 

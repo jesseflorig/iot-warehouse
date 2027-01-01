@@ -299,3 +299,44 @@ export function plan(parts: Part[], products: Product[]) {
     conflict: checks.find((c) => c.result === 'Conflict')?.message ?? '',
   }
 }
+
+export function pinState(row: Resource) {
+  if (row.conflict) return 'Conflict'
+  if (!row.uses.length) return row.reviewed ? 'Available' : 'Unknown'
+  return row.uses.every((u) => u.bus) ? 'Shared' : 'Reserved'
+}
+
+function pinType(row: Resource) {
+  const labels = row.labels
+  if (labels.some((l) => /^D\d+$/.test(l))) return 'digital'
+  if (labels.some((l) => /^A\d+$/.test(l))) return 'analog'
+  for (const bus of ['UART', 'I²C', 'SPI'] as const) {
+    if (labels.some((l) => signals[bus].includes(l))) return bus
+  }
+  return 'other'
+}
+
+export function pinSummary(resources: Resource[]) {
+  const states = ['Reserved', 'Shared', 'Available', 'Unknown', 'Conflict'] as const
+  return states
+    .map((state) => {
+      const pins = resources.filter((row) => pinState(row) === state)
+      if (state === 'Reserved') {
+        const detail = pins
+          .map((row) => row.gpio + ' · ' + row.uses[0].role.split(' · ')[0])
+          .join(', ')
+        return { state, count: pins.length, detail }
+      }
+      const types = new Map<string, number>()
+      for (const row of pins) {
+        const type = state === 'Shared' ? row.uses[0].bus! : pinType(row)
+        types.set(type, (types.get(type) ?? 0) + 1)
+      }
+      const detail = [...types]
+        .sort((a, b) => b[1] - a[1])
+        .map(([type, count]) => count + ' ' + type)
+        .join(' · ')
+      return { state, count: pins.length, detail }
+    })
+    .filter((group) => group.count || !['Unknown', 'Conflict'].includes(group.state))
+}

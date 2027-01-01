@@ -8,7 +8,7 @@ import {
   type Build,
   type Part,
 } from '../../shared/builds.ts'
-import { plan, connections } from '../../shared/connections.ts'
+import { plan, connections, pinSummary } from '../../shared/connections.ts'
 import { Wiring } from './wiring.tsx'
 import type { Product } from '../../shared/model.ts'
 import './workbench.css'
@@ -32,6 +32,9 @@ export function Workbench({ products, builds, save }: Props) {
     const p = find(part.id)
     return !p || p.archived || !p.versions.includes(part.version)
   })
+  const overview = !draft && !missing.length ? plan(template.parts, products) : undefined
+  const power = overview?.profiles[1].rows.find((r) => r.key === 'Output power' && r.reviewed)
+  const flash = overview?.host?.rows.find((r) => r.key === 'Flash' && r.reviewed)
   async function submit(build: Build, remove = false) {
     if (
       busy ||
@@ -79,8 +82,39 @@ export function Workbench({ products, builds, save }: Props) {
                 </button>
               ))}
             </div>
-            <small>{selected.toUpperCase()} TEMPLATE · V1</small>
-            <h2>{board.name} + PoE</h2>
+            <div className="template-info">
+              <small>{selected.toUpperCase()} TEMPLATE · V1</small>
+              <h2>{board.name} + PoE</h2>
+              <dl className="template-specs">
+                <dt>Compute</dt>
+                <dd>RP2040 · Dual-core Cortex-M0+</dd>
+                <dt>Memory</dt>
+                <dd>
+                  <a href={board.source} target="_blank" rel="noreferrer">
+                    264 KB RAM · {flash?.value ?? board.flash} MB flash
+                  </a>
+                </dd>
+                <dt>PoE</dt>
+                <dd>W5500 Ethernet{power ? ' · ' + power.value + ' W output' : ''}</dd>
+              </dl>
+              <button
+                className="primary"
+                disabled={!!missing.length || busy}
+                onClick={() => {
+                  fail('')
+                  edit(template)
+                }}
+              >
+                <Icon name="plus" />
+                Create new build
+              </button>
+              {missing.length > 0 && (
+                <p>
+                  Unavailable in the active catalog:{' '}
+                  {missing.map((p) => p.id + ' revision ' + p.version).join(', ')}
+                </p>
+              )}
+            </div>
             <div className="pair">
               {template.parts.map((part) => (
                 <div key={part.id}>
@@ -92,24 +126,23 @@ export function Workbench({ products, builds, save }: Props) {
                 </div>
               ))}
             </div>
-            <button
-              className="primary"
-              disabled={!!missing.length || busy}
-              onClick={() => {
-                fail('')
-                edit(template)
-              }}
-            >
-              Use template
-            </button>
-            {missing.length > 0 && (
-              <p>
-                Unavailable in the active catalog:{' '}
-                {missing.map((p) => p.id + ' revision ' + p.version).join(', ')}
-              </p>
+            {overview && (
+              <dl className="pin-summary" aria-label="Pin overview">
+                {overview.resources.length ? (
+                  pinSummary(overview.resources).map(({ state, count, detail }) => (
+                    <div key={state} data-state={state}>
+                      <dt>
+                        <strong>{count}</strong> {state}
+                      </dt>
+                      <dd>{detail || 'None'}</dd>
+                    </div>
+                  ))
+                ) : (
+                  <div>Pin mapping unavailable</div>
+                )}
+              </dl>
             )}
           </section>
-          {!missing.length && <Wiring preview layout={plan(template.parts, products)} />}
         </div>
         <h2>Saved builds ({builds.length})</h2>
         {!builds.length && <p>Use the template or start a blank build to save your first plan.</p>}

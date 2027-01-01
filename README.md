@@ -34,7 +34,7 @@ Try finding a light sensor in the starter catalog.
 
 ## Plan a build
 
-Open **Workbench** and select **Baseline** (Feather RP2040) or **Slim** (RP2040 Shim). Both pair the board with the Silicognition PoE-FeatherWing. Choose **Use template** to start a copy or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
+Open **Workbench** and select **Baseline** (Feather RP2040) or **Slim** (RP2040 Shim). Both pair the board with the Silicognition PoE-FeatherWing. Choose **Create new build** to start a copy or **Blank build** to choose your own components. Give the build a name and save it. Each copy is independent and stored in the local SQLite workspace.
 
 Each v1 template pins both catalog revisions to `1`. New selections in Catalog and Workbench default to the last revision added. Select another revision explicitly to override it. New catalog revisions leave saved builds unchanged.
 
