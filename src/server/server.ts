@@ -74,7 +74,7 @@ export function app(
       )
       const body = JSON.parse((await bytes(req, 48 * 1024 * 1024)).toString())
       if (url === '/save') return json(await store.save(body))
-      if (url === '/assembly') store.saveAssembly(body)
+      if (url === '/assembly') return json(store.saveAssembly(body, body.fork === true))
       else if (url === '/build') store.saveBuild(body)
       else if (url === '/delete-build') store.deleteBuild(body.id, body.stamp)
       else if (url === '/open') await openFile(store.file(body.hash).path)

@@ -467,3 +467,26 @@
   margin-top: 4px;
   color: var(--dim);
 }
+.instance-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  background: #222225;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.instance-heading label {
+  margin: 0;
+}
+.instance-heading small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.instance-names {
+  display: block;
+  color: white;
+  margin-bottom: 4px;
+}

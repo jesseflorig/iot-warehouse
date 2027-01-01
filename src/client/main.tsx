@@ -1,5 +1,5 @@
 import { Assemblies } from './catalog/assemblies.tsx'
-import type { Assembly } from '../shared/assemblies.ts'
+import { syncAssembly, type Assembly } from '../shared/assemblies.ts'
 import { BuildOptions } from './workbench/build-options.tsx'
 import { connections } from '../shared/connections.ts'
 import { useDraft } from './workbench/draft.ts'
@@ -82,7 +82,7 @@ export function App() {
   }
   const editorView = { ...bench, id: buildId ?? '' }
   const assemblyTab = route === 'Catalog' && !p && !!view.assemblies
-  const assemblyCount = data.assemblies.length
+  const assemblyCount = new Set(data.assemblies.map((a) => a.id)).size
   const home = route === 'Dashboard'
   const groups = [...new Set(active.map((x) => x.category.split(' / ')[0]))].sort()
   const list = products.filter(
@@ -422,6 +422,7 @@ export function App() {
               }}
               products={products}
               builds={data.builds}
+              assemblies={data.assemblies}
               save={async (draft, remove) => {
                 await api(remove ? '/delete-build' : '/build', draft)
                 await refresh()
@@ -644,13 +645,21 @@ export function App() {
             <Assemblies
               products={products}
               assemblies={data.assemblies}
+              builds={data.builds}
               query={query}
+              clearQuery={() => visit({ ...view, query: '' }, true)}
               cover={cover}
               add={draft ? addAssembly : undefined}
-              save={async (assembly) => {
-                await api('/assembly', assembly)
+              save={async (assembly, fork) => {
+                const { saved, updates } = await api('/assembly', { ...assembly, fork })
+                if (draft) {
+                  const update = updates.find((u: { id: string; before: number }) =>
+                    u.id === draft.id && u.before === draft.stamp)
+                  editBuild({ ...draft, stamp: update?.stamp ?? draft.stamp, parts: syncAssembly(draft.parts, saved) })
+                }
                 await refresh()
                 if (query) visit({ ...view, query: '' }, true)
+                return saved
               }}
             />
           ) : (

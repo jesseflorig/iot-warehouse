@@ -10,12 +10,14 @@ import {
 import { plan, pinSummary } from '../../shared/connections.ts'
 import { buildOptions } from './build-options.tsx'
 import { Wiring } from './wiring.tsx'
+import { instanceNames, linkedTo, type Assembly } from '../../shared/assemblies.ts'
 import { categories, type Product } from '../../shared/model.ts'
 import './workbench.css'
 
 const updatedAt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Props = {
+  assemblies: Assembly[]
   draft?: Build
   edit: (next: Build) => void
   replaceParts: (parts: Part[]) => boolean
@@ -65,7 +67,7 @@ function InterruptInfo({ gpio }: { gpio?: string }) {
 
 export function Workbench({
   cover, componentLink, products, builds, save, buildId, openBuild,
-  draft, edit, replaceParts, openCatalog,
+  draft, edit, replaceParts, openCatalog, assemblies,
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
@@ -230,6 +232,9 @@ export function Workbench({
                 </time>
               </span>
               <span>
+              {b.parts.some((p) => p.link) && (
+                <span className="instance-names">{instanceNames(b.parts).join(' · ')}</span>
+              )}
                 {b.parts.map((p) => (find(p.id)?.name ?? p.id) + ' · rev ' + p.version).join(' / ')}
               </span>
             </button>
@@ -274,7 +279,7 @@ export function Workbench({
         </button>
         <button
           className="primary"
-          disabled={busy || !!conflict || !parts.length || !draft.name.trim()}
+          disabled={busy || !!conflict || !parts.length || !draft.name.trim() || parts.some((p) => p.link && !p.link.name.trim())}
         >
           Save build
         </button>
@@ -292,12 +297,30 @@ export function Workbench({
           <h2>Components ({parts.length})</h2>
           {parts.map((part, i) => {
             const p = find(part.id)!
+            const link = part.link
+            const groupStart = link && link.instance !== parts[i - 1]?.link?.instance
             const profile = layout.profiles[i]
             const { optional, addressable, gpio, externalSupply } = buildOptions(profile)
             const update = (change: Partial<Part>) =>
               replace(parts.map((v, j) => (i === j ? { ...v, ...change } : v)))
             return (
               <div className="build-part" key={i}>
+                {groupStart && (
+                  <div className="instance-heading">
+                    <label>Name in build
+                      <input required value={link.name} onChange={(e) => edit({
+                        ...draft, parts: parts.map((v) => v.link?.instance === link.instance
+                          ? {...v, link: {...v.link, name: e.target.value}} : v),
+                      })}/>
+                    </label>
+                    <button type="button" aria-label={'Remove assembly ' + link.name}
+                      title="Remove assembly from build"
+                      onClick={() => replace(parts.filter((v) => v.link?.instance !== link.instance))}>
+                      <Icon name="close" />
+                    </button>
+                    <small>{assemblies.find((a) => linkedTo(link,a))?.name} · Revision {link.revision}</small>
+                  </div>
+                )}
                 <div className="part-heading">
                   {cover(p, part.version)}
                   <div>
@@ -310,7 +333,7 @@ export function Workbench({
                       Revision
                       <select
                         aria-label={p.name + ' revision'}
-                        disabled={p.archived || p.versions.length === 1}
+                        disabled={!!link || p.archived || p.versions.length === 1}
                         value={part.version}
                         onChange={(e) =>
                           update({
@@ -326,7 +349,7 @@ export function Workbench({
                       </select>
                     </label>
                   </div>
-                  <button
+                  {!link && <button
                     type="button"
                     className="remove-part"
                     title={'Remove ' + p.name}
@@ -334,7 +357,7 @@ export function Workbench({
                     onClick={() => replace(parts.filter((_, j) => j !== i))}
                   >
                     <Icon name="close" />
-                  </button>
+                  </button>}
                 </div>
                 <div className="build-row">
                   {addressable && profile.addresses.length > 1 && (
@@ -382,6 +405,7 @@ export function Workbench({
                     <label className="inline">
                       <input
                         type="checkbox"
+                        disabled={!!link}
                         checked={part.externalSupply ?? false}
                         onChange={(e) => update({ externalSupply: e.target.checked })}
                       />

@@ -49,3 +49,21 @@
 .assembly-edit .row label:first-child {
   flex-grow: 3;
 }
+.assembly-actions {
+  margin-bottom: 14px;
+}
+.assembly > p {
+  margin: 8px 0;
+}
+.assembly-add {
+  align-items: end;
+}
+.assembly-add label {
+  min-width: 0;
+  flex: 1 1 160px;
+  margin: 0;
+}
+.assembly select:disabled {
+  color: var(--dim);
+  cursor: default;
+}

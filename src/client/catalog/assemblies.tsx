@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { availableMember, type Assembly, type Member } from '../../shared/assemblies.ts'
-import { latest } from '../../shared/builds.ts'
+import {
+  availableMember,
+  instanceNames,
+  linkedTo,
+  type Assembly,
+  type Member,
+} from '../../shared/assemblies.ts'
+import { latest, type Build } from '../../shared/builds.ts'
 import { categories, type Product } from '../../shared/model.ts'
 import { Icon } from '../art/art.tsx'
 import './assemblies.css'
@@ -9,34 +15,64 @@ type Props = {
   products: Product[]
   assemblies: Assembly[]
   query: string
+  clearQuery: () => void
   cover: (p: Product, revision: string) => ReactNode
-  save: (a: Assembly) => Promise<void>
-  add?: (a: Assembly) => boolean
+  builds: Build[]
+  save: (a: Assembly, fork: boolean) => Promise<Assembly>
+  add?: (a: Assembly, name: string) => boolean
 }
 
-export function Assemblies({ products, assemblies, query, cover, save, add }: Props) {
+export function Assemblies({
+  products,
+  assemblies,
+  builds,
+  query,
+  clearQuery,
+  cover,
+  save,
+  add,
+}: Props) {
   const [editing, edit] = useState<Assembly>()
+  const [fork, setFork] = useState(false)
+  const [selected, select] = useState<Record<string, number>>({})
+  const [names, rename] = useState<Record<string, string>>({})
   const [notice, notify] = useState('')
   const [added, setAdded] = useState<Record<string, number>>({})
   const find = (m: Member) => products.find((p) => p.id === m.id)
   const term = query.trim().toLowerCase()
-  const results = assemblies.filter((a) =>
-    [a.name, ...a.members.flatMap((m) => [m.role, find(m)?.name, find(m)?.model])]
+  const groups = new Map<string, Assembly[]>()
+  for (const a of assemblies) {
+    const revisions = groups.get(a.id) ?? []
+    revisions.push(a)
+    groups.set(a.id, revisions)
+  }
+  function matches(a: Assembly) {
+    const uses = builds.flatMap((b) => instanceNames(b.parts, a))
+    return [a.name, ...uses, ...a.members.flatMap((m) => [m.role, find(m)?.name, find(m)?.model])]
       .join(' ')
       .toLowerCase()
-      .includes(term),
-  )
+      .includes(term)
+  }
+  const results = Array.from(groups.values()).flatMap((revisions) => {
+    revisions.sort((a, b) => b.revision - a.revision)
+    const match = revisions.find(matches)
+    if (!match) return []
+    return [revisions.find((a) => a.revision === selected[a.id] && matches(a)) ?? match]
+  })
   return (
     <>
       <header>
         <p>
           {add
-            ? 'Add a copy to this build, then assign pins in the editor.'
+            ? 'Choose a revision and name its use in this build.'
             : 'Open the catalog from a build to add an assembly.'}
         </p>
         <button
           className="primary"
-          onClick={() => edit({ id: '', name: '', stamp: 0, members: [] })}
+          onClick={() => {
+            setFork(false)
+            edit({ id: '', name: '', stamp: 0, revision: 0, members: [] })
+          }}
         >
           <Icon name="plus" /> New assembly
         </button>
@@ -45,16 +81,53 @@ export function Assemblies({ products, assemblies, query, cover, save, add }: Pr
       {!results.length && <p>{term ? 'No matching assemblies.' : 'No assemblies yet.'}</p>}
       <div className="assemblies">
         {results.map((a) => {
-          const key = a.id + ':' + a.stamp
+          const key = a.id + ':' + a.revision
+          const revisions = groups.get(a.id)!
+          const uses = builds.filter((b) => b.parts.some((p) => linkedTo(p.link, a)))
           const ready = a.members.every((m) => availableMember(m, products))
           return (
             <section className="assembly" key={a.id}>
               <header>
                 <h2>{a.name}</h2>
-                <button onClick={() => edit(a)}>
-                  <Icon name="edit" /> Edit
-                </button>
+                <select
+                  aria-label={a.name + ' revision'}
+                  value={a.revision}
+                  disabled={revisions.length === 1}
+                  onChange={(e) => {
+                    select({ ...selected, [a.id]: Number(e.target.value) })
+                    if (query) clearQuery()
+                  }}
+                >
+                  {revisions.map((r) => (
+                    <option key={r.revision} value={r.revision}>
+                      Revision {r.revision}
+                    </option>
+                  ))}
+                </select>
               </header>
+              <div className="row assembly-actions">
+                <button
+                  onClick={() => {
+                    setFork(false)
+                    edit(a)
+                  }}
+                >
+                  <Icon name="edit" /> Edit revision
+                </button>
+                <button
+                  onClick={() => {
+                    setFork(true)
+                    edit(a)
+                  }}
+                >
+                  <Icon name="plus" /> New revision
+                </button>
+              </div>
+              {uses.map((b) => (
+                <p key={b.id}>
+                  {b.name} · {instanceNames(b.parts, a).join(', ')}
+                </p>
+              ))}
               {a.members.map((m, i) => {
                 const p = find(m)
                 return (
@@ -78,12 +151,21 @@ export function Assemblies({ products, assemblies, query, cover, save, add }: Pr
               })}
               {!ready && <p role="alert">Restore or replace unavailable members before adding.</p>}
               {add && (
-                <div className="row">
+                <div className="row assembly-add">
+                  <label>
+                    Name in build
+                    <input
+                      value={names[key] ?? ''}
+                      placeholder="e.g. Galley lighting"
+                      onChange={(e) => rename({ ...names, [key]: e.target.value })}
+                    />
+                  </label>
                   <button
                     className="primary"
                     disabled={!ready}
                     onClick={() => {
-                      if (add(a)) {
+                      if (add(a, names[key]?.trim() || a.name)) {
+                        rename({ ...names, [key]: '' })
                         notify('')
                         setAdded({ ...added, [key]: (added[key] ?? 0) + 1 })
                       }
@@ -101,10 +183,15 @@ export function Assemblies({ products, assemblies, query, cover, save, add }: Pr
       {editing && (
         <AssemblyEditor
           initial={editing}
+          fork={fork}
+          affected={builds
+            .filter((b) => b.parts.some((p) => linkedTo(p.link, editing)))
+            .map((b) => b.name)}
           products={products}
           close={() => edit(undefined)}
           save={async (next) => {
-            await save(next)
+            const saved = await save(next, fork)
+            select({ ...selected, [saved.id]: saved.revision })
             notify('Saved ' + next.name.trim())
             edit(undefined)
           }}
@@ -116,10 +203,15 @@ export function Assemblies({ products, assemblies, query, cover, save, add }: Pr
 
 function AssemblyEditor({
   initial,
+  fork,
+  affected,
   products,
   save,
   close,
-}: Pick<Props, 'products' | 'save'> & {
+}: Pick<Props, 'products'> & {
+  fork: boolean
+  affected: string[]
+  save: (a: Assembly) => Promise<void>
   initial: Assembly
   close: () => void
 }) {
@@ -149,10 +241,24 @@ function AssemblyEditor({
         }}
       >
         <header>
-          <h2>{initial.id ? 'Edit assembly' : 'New assembly'}</h2>
+          <h2>
+            {fork
+              ? 'New revision'
+              : initial.id
+                ? 'Edit revision ' + initial.revision
+                : 'New assembly'}
+          </h2>
         </header>
         <fieldset disabled={busy}>
-          {initial.id && <p>Changes apply only to future additions.</p>}
+          {initial.id && (
+            <p>
+              {fork
+                ? 'Existing builds will stay on their current revision.'
+                : affected.length
+                  ? 'Saving updates this revision in ' + affected.join(', ') + '.'
+                  : 'No saved builds use this revision.'}
+            </p>
+          )}
           <label>
             Assembly name
             <input required value={name} onChange={(e) => rename(e.target.value)} />
@@ -235,7 +341,7 @@ function AssemblyEditor({
             Cancel
           </button>
           <button className="primary" disabled={busy || !name.trim() || !members.length}>
-            Save assembly
+            {fork ? 'Create revision' : initial.id ? 'Save revision' : 'Save assembly'}
           </button>
         </footer>
       </form>

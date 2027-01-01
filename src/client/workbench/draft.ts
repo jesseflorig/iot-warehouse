@@ -53,9 +53,10 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
     replace([...draft.parts, append(draft.parts, product, version)])
   }
 
-  function addAssembly(assembly: Assembly) {
+  function addAssembly(assembly: Assembly, name: string) {
     if (!draft || !available || !assembly.members.every((m) => availableMember(m, products)))
       return false
+    const instance = crypto.randomUUID()
     const parts = [...draft.parts]
     for (const m of assembly.members) {
       const product = products.find((p) => p.id === m.id)!
@@ -63,6 +64,7 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
         ...append(parts, product, m.version),
         externalSupply: m.externalSupply,
         role: m.role,
+        link: { id: assembly.id, revision: assembly.revision, instance, name: name.trim(), member: m.key! },
       })
     }
     return replace(parts)

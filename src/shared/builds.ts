@@ -1,3 +1,4 @@
+import type { AssemblyLink } from './assemblies.ts'
 import type { Product } from './model.ts'
 
 export type Part = {
@@ -5,6 +6,7 @@ export type Part = {
   version: string
   pin: string
   role?: string
+  link?: AssemblyLink
   address?: string
   externalSupply?: boolean
   optionalPins?: string[]

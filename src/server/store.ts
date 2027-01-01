@@ -1,6 +1,6 @@
 import { lighting } from '../data/assemblies.ts'
 import { assemblyLibrary } from './assemblies.ts'
-import type { Assembly } from '../shared/assemblies.ts'
+import { syncAssembly, type Assembly, type AssemblyLink } from '../shared/assemblies.ts'
 import { plan } from '../shared/connections.ts'
 import type { Build } from '../shared/builds.ts'
 import { validateSheets } from './validate-technical.ts'
@@ -156,8 +156,22 @@ export function warehouse(root: string, fetchFile = download) {
         p.name === original.name && p.model === original.model && p.category === original.category
     })) library.seed(lighting)
   })
-  function saveAssembly(input: Assembly) {
-    transaction(() => library.save(input, catalog().products))
+  function saveAssembly(input: Assembly, fork = false) {
+    return transaction(() => {
+      const products = catalog().products
+      const saved = library.save(input, products, fork)
+      const updates = []
+      for (const b of builds()) {
+        const parts = syncAssembly(b.parts, saved)
+        if (parts === b.parts) continue
+        const { conflict } = plan(parts, products)
+        check(!conflict, 'Cannot update ' + b.name + '. ' + conflict)
+        const stamp = Math.max(Date.now(), b.stamp + 1)
+        updates.push({ id: b.id, before: b.stamp, stamp })
+        db.prepare('UPDATE builds SET body=? WHERE id=?').run(JSON.stringify({ ...b, parts, stamp }), b.id)
+      }
+      return { saved, updates }
+    })
   }
   function builds(): Build[] {
     return db
@@ -174,9 +188,11 @@ export function warehouse(root: string, fetchFile = download) {
       )
       check(Array.isArray(input.parts) && input.parts.length, 'Add a component first.')
       const products = catalog().products
+      const revisions = library.list()
+      const instances = new Map<string, { link: AssemblyLink; assembly: Assembly; count: number }>()
       const retained = [...(old?.parts ?? [])]
       const parts = input.parts.map(
-        ({ id, version, pin, address, optionalPins, externalSupply, role }) => {
+        ({ id, version, pin, address, optionalPins, externalSupply, role, link }) => {
           const p = products.find((p) => p.id === id)
           check(p && p.versions.includes(version), 'Component or revision unavailable.')
           if (p.archived) {
@@ -184,12 +200,29 @@ export function warehouse(root: string, fetchFile = download) {
             check(match >= 0, 'Restore archived components before adding them.')
             retained.splice(match, 1)
           }
+          let validated: AssemblyLink | undefined
+          if (link !== undefined) {
+            check(link && typeof link === 'object')
+            const instance = required(link.instance)
+            const name = required(link.name)
+            const assembly = revisions.find((a) => a.id === link.id && a.revision === link.revision)
+            check(assembly, 'Unknown assembly revision.')
+            validated = { id: assembly.id, revision: assembly.revision, instance, name, member: required(link.member) }
+            const group = instances.get(instance) ?? { link: validated, assembly, count: 0 }
+            const m = assembly.members[group.count++]
+            check(group.assembly === assembly && group.link.name === name &&
+              m && m.key === link.member && m.id === id && m.version === version &&
+              m.role === (role ?? '') && !!m.externalSupply === !!externalSupply,
+              'Assembly changed. Reload before saving.')
+            instances.set(instance, group)
+          }
           check(externalSupply === undefined || typeof externalSupply === 'boolean')
           check(optionalPins === undefined || Array.isArray(optionalPins), 'Invalid optional pins')
           return {
             id,
             version,
             pin: str(pin),
+            ...(validated ? { link: validated } : {}),
             ...(role === undefined || role === '' ? {} : { role: str(role) }),
             ...(externalSupply ? { externalSupply } : {}),
             ...(address === undefined ? {} : { address: required(address) }),
@@ -199,6 +232,8 @@ export function warehouse(root: string, fetchFile = download) {
           }
         },
       )
+      for (const group of instances.values())
+        check(group.count === group.assembly.members.length, 'Incomplete assembly. Reload before saving.')
       const { conflict } = plan(parts, products)
       check(!conflict, conflict)
       const build: Build = {

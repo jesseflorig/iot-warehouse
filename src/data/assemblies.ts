@@ -4,6 +4,7 @@ export const lighting: Assembly = {
   id: 'tunable-white-red',
   name: 'Lighting · Tunable White + Red',
   stamp: 1,
+  revision: 1,
   members: [
     ...['Warm', 'Cool', 'Red'].map((role) => ({
       id: 'dimmer',

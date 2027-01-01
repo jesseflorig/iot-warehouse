@@ -60,9 +60,9 @@ A pass covers only the stated check. Verify actual hardware, external power, cur
 
 ## Reuse an assembly
 
-Open **Catalog → Assemblies** to group components by function. Choose **New assembly**, name it, then add components and select their revisions. Add a component more than once to assign separate roles. Choose **Edit** to change the group in place. Edits apply only to future additions.
+Open **Catalog → Assemblies** to group components by function. Choose **New assembly**, name it, then add components and select their revisions. Add a component more than once to assign separate roles. **Edit revision** updates every saved build using that revision. The dialog lists affected builds. If a change causes a connection conflict, no builds or assembly changes are saved. **New revision** creates a separate version and leaves existing builds on their selected revision.
 
-From the Build Editor, choose **Add component from catalog → Assemblies**. Choose **Add to build** on the assembly card. Return to the editor to assign pins and save. Each component keeps its selected hardware revision, role and supply setting. The build has no ongoing link to the assembly.
+From the Build Editor, choose **Add component from catalog → Assemblies**. Select a revision, enter a **Name in build** such as “Counter lights” and choose **Add to build**. You can use the same assembly several times. Rename or remove each use in the Build Editor. Each use keeps its own name, GPIO assignments, addresses and optional pins. Edit the assembly revision to change shared membership, roles, hardware revisions and supply settings. Components added before links were recorded remain independent.
 
 **Lighting · Tunable White + Red** includes three MOSFET PWM dimmers (Warm, Cool and Red), a tunable white strip and a red strip. Its members are marked **External supply**. This is a parts list. GPIO assignments, wiring, power requirements and hardware compatibility still need review.
 
