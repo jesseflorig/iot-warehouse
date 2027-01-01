@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { newBuild, templates, type Build, type Part, type Template } from '../../shared/builds.ts'
+import { availableMember, type Assembly } from '../../shared/assemblies.ts'
 import { connections, plan } from '../../shared/connections.ts'
 import type { Product } from '../../shared/model.ts'
 import { buildOptions } from './build-options.tsx'
@@ -16,16 +17,19 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
   if (state.id !== id) setState({ id, draft: initialBuild(id, builds) })
   const { draft } = state
   const edit = (next: Build) => setState({ id, draft: next })
-  const available = draft && draft.parts.every((part) => {
-    const product = products.find((p) => p.id === part.id)
-    return product?.versions.includes(part.version) && (draft.id || !product.archived)
-  })
+  const available =
+    draft &&
+    draft.parts.every((part) => {
+      const product = products.find((p) => p.id === part.id)
+      return product?.versions.includes(part.version) && (draft.id || !product.archived)
+    })
 
   function replace(parts: Part[]) {
     if (!draft) return false
     const pins = plan(parts, products).digital
     const clear = parts.some((part) => part.pin && !pins.includes(part.pin))
-    if (clear && !confirm('This change clears unavailable GPIO assignments. Continue?')) return false
+    if (clear && !confirm('This change clears unavailable GPIO assignments. Continue?'))
+      return false
     edit({
       ...draft,
       parts: parts.map((p) => (p.pin && !pins.includes(p.pin) ? { ...p, pin: '' } : p)),
@@ -33,17 +37,36 @@ export function useDraft(id: string, builds: Build[], products: Product[]) {
     return true
   }
 
-  function add(product: Product, version: string) {
-    if (!draft || !available || product.archived) return
-    const layout = plan(draft.parts, products)
+  function append(parts: Part[], product: Product, version: string): Part {
+    const layout = plan(parts, products)
     const profile = connections(product, version)
     const address =
       buildOptions(profile).addressable && profile.addresses.length > 1
         ? (profile.addresses.find((a) => !layout.addresses.has(a)) ?? profile.addresses[0])
         : undefined
     const pin = profile.data?.key === 'Digital bus' ? (layout.free[0] ?? '') : ''
-    replace([...draft.parts, { id: product.id, version, pin, address }])
+    return { id: product.id, version, pin, address }
   }
 
-  return { draft: available ? draft : undefined, edit, replace, add }
+  function add(product: Product, version: string) {
+    if (!draft || !available || product.archived) return
+    replace([...draft.parts, append(draft.parts, product, version)])
+  }
+
+  function addAssembly(assembly: Assembly) {
+    if (!draft || !available || !assembly.members.every((m) => availableMember(m, products)))
+      return false
+    const parts = [...draft.parts]
+    for (const [member, m] of assembly.members.entries()) {
+      const product = products.find((p) => p.id === m.id)!
+      parts.push({
+        ...append(parts, product, m.version),
+        externalSupply: m.externalSupply,
+        source: { assembly: assembly.id, revision: assembly.revision, member },
+      })
+    }
+    return replace(parts)
+  }
+
+  return { draft: available ? draft : undefined, edit, replace, add, addAssembly }
 }

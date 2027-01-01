@@ -1,3 +1,6 @@
+import { lighting } from '../data/assemblies.ts'
+import { assemblyLibrary } from './assemblies.ts'
+import type { Assembly } from '../shared/assemblies.ts'
 import { plan } from '../shared/connections.ts'
 import type { Build } from '../shared/builds.ts'
 import { validateSheets } from './validate-technical.ts'
@@ -140,6 +143,21 @@ export function warehouse(root: string, fetchFile = download) {
     if (version !== 3) db.exec('PRAGMA user_version=3')
   })
   db.exec('CREATE TABLE IF NOT EXISTS builds(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+  const library = assemblyLibrary(db)
+  transaction(() => {
+    if (library.list().length) return
+    const products = catalog().products
+    const defaults = seed()
+    if (lighting.members.every((m) => {
+      const p = products.find((p) => p.id === m.id)
+      const original = defaults.find((p) => p.id === m.id)!
+      return p && !p.archived && p.versions.includes(m.version) &&
+        p.name === original.name && p.model === original.model && p.category === original.category
+    })) library.seed(lighting)
+  })
+  function saveAssembly(input: Assembly) {
+    transaction(() => library.save(input, catalog().products))
+  }
   function builds(): Build[] {
     return db
       .prepare('SELECT body FROM builds ORDER BY rowid DESC')
@@ -155,9 +173,10 @@ export function warehouse(root: string, fetchFile = download) {
       )
       check(Array.isArray(input.parts) && input.parts.length, 'Add a component first.')
       const products = catalog().products
+      const assemblies = library.list()
       const retained = [...(old?.parts ?? [])]
       const parts = input.parts.map(
-        ({ id, version, pin, address, optionalPins, externalSupply }) => {
+        ({ id, version, pin, address, optionalPins, externalSupply, source }) => {
           const p = products.find((p) => p.id === id)
           check(p && p.versions.includes(version), 'Component or revision unavailable.')
           if (p.archived) {
@@ -166,11 +185,23 @@ export function warehouse(root: string, fetchFile = download) {
             retained.splice(match, 1)
           }
           check(externalSupply === undefined || typeof externalSupply === 'boolean')
+          if (source !== undefined) {
+            const origin = assemblies.find(
+              (a) => a.id === source?.assembly && a.revision === source.revision,
+            )
+            check(
+              origin && Number.isInteger(source.member) && origin.members[source.member]?.id === id,
+              'Invalid assembly source.',
+            )
+          }
           check(optionalPins === undefined || Array.isArray(optionalPins), 'Invalid optional pins')
           return {
             id,
             version,
             pin: str(pin),
+            ...(source ? { source: {
+              assembly: source.assembly, revision: source.revision, member: source.member,
+            } } : {}),
             ...(externalSupply ? { externalSupply } : {}),
             ...(address === undefined ? {} : { address: required(address) }),
             ...(optionalPins === undefined
@@ -295,6 +326,10 @@ export function warehouse(root: string, fetchFile = download) {
       if (action === 'delete') {
         check(p.archived, 'Archive before deleting')
         check(
+          !library.list().some((a) => a.members.some((m) => m.id === id)),
+          'An assembly revision references this component. Keep it archived.',
+        )
+        check(
           !builds().some((b) => b.parts.some((part) => part.id === id)),
           'Remove this component from saved builds before deleting it.',
         )
@@ -318,5 +353,8 @@ export function warehouse(root: string, fetchFile = download) {
     check(v, 'Missing attachment')
     return { path: path(v), ext: v.ext }
   }
-  return { catalog, builds, saveBuild, deleteBuild, save, remove, file, close: () => db.close() }
+  return {
+    catalog, builds, saveBuild, deleteBuild, assemblies: library.list, saveAssembly,
+    save, remove, file, close: () => db.close(),
+  }
 }

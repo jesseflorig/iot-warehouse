@@ -6,6 +6,7 @@ export type Tab = (typeof tabs)[number]
 export type View = {
   build?: string
   fromCatalog?: boolean
+  assemblies?: boolean
   route: Page
   id: string
   tab: Tab
@@ -24,6 +25,8 @@ export function readView(url: URL): View {
   return {
     ...(section && build && /^[\w-]+$/.test(build) ? { build } : {}),
     ...(id && build && url.searchParams.get('from') === 'catalog' ? { fromCatalog: true } : {}),
+    ...(section === 'catalog' && !id && url.searchParams.get('tab') === 'assemblies'
+      ? { assemblies: true } : {}),
     route: workbench
       ? 'Workbench'
       : (pages.find((page) => page.toLowerCase() === section) ?? 'Dashboard'),
@@ -49,6 +52,7 @@ export function href(view: View) {
   }
   if (view.build) params.set('build', view.build)
   if (view.build && view.id && view.fromCatalog) params.set('from', 'catalog')
+  if (view.assemblies && !view.id && view.route === 'Catalog') params.set('tab', 'assemblies')
   if (view.category) params.set('category', view.category)
   if (view.query) params.set('q', view.query)
   if (view.route === 'Catalog') for (const tag of view.tags) params.append('tag', tag)

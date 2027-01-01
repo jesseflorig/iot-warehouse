@@ -1,3 +1,5 @@
+import { Assemblies } from './catalog/assemblies.tsx'
+import type { Assembly } from '../shared/assemblies.ts'
 import { BuildOptions } from './workbench/build-options.tsx'
 import { connections } from '../shared/connections.ts'
 import { useDraft } from './workbench/draft.ts'
@@ -40,10 +42,11 @@ async function api(path = '/api', body?: unknown) {
 }
 type Edit = { initial: Product; section: string; version: string }
 export function App() {
-  const [data, setData] = useState<Catalog & { builds: Build[] }>({
+  const [data, setData] = useState<Catalog & { builds: Build[]; assemblies: Assembly[] }>({
     products: [],
     versions: [],
     builds: [],
+    assemblies: [],
   })
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState(() => readView(new URL(location.href)))
@@ -70,7 +73,7 @@ export function App() {
   const route = p ? (p.archived ? 'Archive' : 'Catalog') : view.route
   const version = p?.versions.includes(view.version) ? view.version : p ? latest(p) : ''
   const buildId = route === 'Workbench' ? id : view.build
-  const { draft, edit: editBuild, replace, add } = useDraft(
+  const { draft, edit: editBuild, replace, add, addAssembly } = useDraft(
     loaded && buildId ? buildId : '', data.builds, products,
   )
   const buildLabel = !loaded ? 'Loading build…' : draft ? draft.name.trim() || 'Untitled build' : 'Build unavailable'
@@ -78,6 +81,8 @@ export function App() {
     route: 'Workbench', id: '', version: '', tab: 'Overview', category: '', query: '', tags: [],
   }
   const editorView = { ...bench, id: buildId ?? '' }
+  const assemblyTab = route === 'Catalog' && !p && !!view.assemblies
+  const assemblyCount = new Set(data.assemblies.map((a) => a.id)).size
   const home = route === 'Dashboard'
   const groups = [...new Set(active.map((x) => x.category.split(' / ')[0]))].sort()
   const list = products.filter(
@@ -332,6 +337,12 @@ export function App() {
                   </>
                 )}
               </>
+            ) : assemblyTab ? (
+              <>
+                {viewLink('Catalog', { ...view, assemblies: false, query: '' })}
+                <span aria-hidden="true">/</span>
+                <b aria-current="page">Assemblies</b>
+              </>
             ) : (
               <b aria-current="page">{route}</b>
             )}
@@ -340,11 +351,12 @@ export function App() {
             <Icon name="search" />
             <input
               type="search"
-              aria-label="Search components"
-              placeholder="Search components…"
+              aria-label={assemblyTab ? 'Search assemblies' : 'Search components'}
+              placeholder={assemblyTab ? 'Search assemblies…' : 'Search components…'}
               value={query}
-              onChange={(e) =>
-                navigate(
+              onChange={(e) => assemblyTab
+                ? visit({ ...view, query: e.target.value }, !!query)
+                : navigate(
                   home || route === 'Workbench' ? 'Catalog' : route,
                   category,
                   e.target.value,
@@ -365,14 +377,26 @@ export function App() {
               <div>
                 <h1>{route}</h1>
                 <p>
-                  {home ? 'Your hardware collection at a glance.' : list.length + ' components'}
+                  {home ? 'Your hardware collection at a glance.' : assemblyTab
+                    ? assemblyCount + (assemblyCount === 1 ? ' assembly' : ' assemblies')
+                    : list.length + ' components'}
                 </p>
               </div>
-              <button className="primary" onClick={create}>
+              {!assemblyTab && <button className="primary" onClick={create}>
                 <Icon name="plus" />
                 {view.build ? 'New catalog component' : 'Add component'}
-              </button>
+              </button>}
             </header>
+          )}
+          {!p && route === 'Catalog' && (
+            <div className="tabs">
+              <button className={!assemblyTab ? 'active' : ''} aria-pressed={!assemblyTab}
+                onClick={() => assemblyTab && navigate('Catalog')}>Components</button>
+              <button className={assemblyTab ? 'active' : ''} aria-pressed={assemblyTab}
+                onClick={() => !assemblyTab && visit({
+                  ...bench, route: 'Catalog', assemblies: true, build: view.build,
+                })}>Assemblies</button>
+            </div>
           )}
           {loaded && route === 'Workbench' && (
             <Workbench
@@ -398,6 +422,7 @@ export function App() {
               }}
               products={products}
               builds={data.builds}
+              assemblies={data.assemblies}
               save={async (draft, remove) => {
                 await api(remove ? '/delete-build' : '/build', draft)
                 await refresh()
@@ -616,6 +641,19 @@ export function App() {
                 </section>
               </div>
             </>
+          ) : assemblyTab ? (
+            <Assemblies
+              products={products}
+              history={data.assemblies}
+              query={query}
+              cover={cover}
+              add={draft ? addAssembly : undefined}
+              save={async (assembly) => {
+                await api('/assembly', assembly)
+                await refresh()
+                if (query) visit({ ...view, query: '' }, true)
+              }}
+            />
           ) : (
             <>
               <div className="row filters">

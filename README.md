@@ -58,6 +58,14 @@ The map follows the selected revisions’ **Edit specifications** fields. Compon
 
 A pass covers only the stated check. Verify actual hardware, external power, current draw, bidirectional signaling and any unsupported interfaces separately. The planner does not estimate remaining current or automatically choose between multiple host buses.
 
+## Reuse an assembly
+
+Open **Catalog → Assemblies** to group components by function. Choose **New assembly**, name it, then add components and select their revisions. Add a component more than once to assign separate roles. **New revision** creates an independent snapshot. Older revisions remain selectable. Archive referenced components to keep their history available.
+
+From the Build Editor, choose **Add component from catalog → Assemblies**. Select the assembly revision and **Add to build**. Return to the editor to assign pins and save. Each member is an editable copy with its original role and assembly revision. Changing the assembly later leaves saved builds unchanged.
+
+**Lighting · Tunable White + Red** includes three MOSFET PWM dimmers (Warm, Cool and Red), a tunable white strip and a red strip. Its members are marked **External supply**. This is a parts list. GPIO assignments, wiring, power requirements and hardware compatibility still need review.
+
 ## Add a component
 
 Choose **Add component** and enter a name and category. Use **Unclassified** if you’re still identifying the part. Enter the manufacturer and part number separately so both remain searchable. Use **Save & add another** for batch entry.
