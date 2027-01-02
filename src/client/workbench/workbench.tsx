@@ -143,6 +143,7 @@ export function Workbench({
   cover, componentLink, products, builds, create, remove, status, buildId, openBuild,
   draft, edit, replaceParts, openCatalog, assemblies,
 }: Props) {
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const find = (id: string) => products.find((p) => p.id === id)
@@ -351,6 +352,8 @@ export function Workbench({
             const p = find(part.id)!
             const link = part.link
             const groupStart = link && link.instance !== parts[i - 1]?.link?.instance
+            const folded = !!link && !!collapsed[link.instance]
+            if (folded && !groupStart) return null
             const profile = layout.profiles[i]
             const { optional, addressable, gpio, externalSupply } = buildOptions(profile)
             const current = layout.resources.find((r) => r.gpio === part.pin)
@@ -367,6 +370,17 @@ export function Workbench({
               <div className="build-part" key={i}>
                 {groupStart && (
                   <div className="instance-heading">
+                    <button
+                      type="button"
+                      className="assembly-toggle"
+                      aria-expanded={!folded}
+                      aria-label={(folded ? 'Expand' : 'Collapse') + ' assembly ' + link.name}
+                      onClick={() => setCollapsed((prev) => ({
+                        ...prev, [link.instance]: !prev[link.instance],
+                      }))}
+                    >
+                      <Icon name="chevron" />
+                    </button>
                     <EditableName key={link.instance} label="Name in build" value={link.name}
                       onSave={(name) => edit({
                         ...draft, parts: parts.map((v) => v.link?.instance === link.instance
@@ -380,6 +394,7 @@ export function Workbench({
                     <small>{assemblies.find((a) => linkedTo(link,a))?.name} · Revision {link.revision}</small>
                   </div>
                 )}
+                {!folded && (<>
                 <div className="part-heading">
                   {cover(p, part.version)}
                   <div>
@@ -515,6 +530,7 @@ export function Workbench({
                     Clear unavailable optional pins
                   </button>
                 )}
+                </>)}
               </div>
             )
           })}
