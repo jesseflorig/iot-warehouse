@@ -28,6 +28,7 @@ const shapes: Record<string, string> = {
   tag: 'M3 3h9l10 10-9 9L3 12z M9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
   archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+  chevron: 'M9 6l6 6-6 6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   chip: 'M5 5h14v14H5zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3',

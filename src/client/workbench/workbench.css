@@ -475,16 +475,22 @@
 }
 .instance-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
   background: #222225;
   border-radius: 10px;
   padding: 12px;
   margin-bottom: 12px;
 }
-.instance-heading label {
-  margin: 0;
+.instance-heading:only-child {
+  margin-bottom: 0;
+}
+.assembly-toggle {
+  padding: 6px;
+}
+.assembly-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
 }
 .instance-heading small {
   grid-column: 1 / -1;
