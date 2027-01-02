@@ -4,6 +4,8 @@ IOT Warehouse is a hardware catalog that runs locally in your web browser. A Nod
 
 ![Catalog illustrations of the Feather RP2040, RP2040 Shim and PoE FeatherWing](docs/component-art.png)
 
+See the [project integration diagram](docs/project-integrations.md) for current connections and proposed pin-map and lighting workflows.
+
 ## Platform support
 
 The browser interface and local server are designed to run on macOS, Windows and Linux. Development and testing have been on macOS. Windows and Linux are untested.
