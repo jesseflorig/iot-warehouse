@@ -1,7 +1,7 @@
 import { populate } from './profiles.ts'
 import { attachment, blank, categories } from '../shared/model.ts'
 
-// Local snapshot of iot-planner/src/data. Both boards also appear in vanlab-iot/devices.
+// IOT Warehouse maintains these starter components for new workspaces.
 const parts: [string, string, string, number, string, string, string][] = [
   [
     'feather',

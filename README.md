@@ -34,6 +34,12 @@ Try finding a light sensor in the starter catalog.
 3. Open **Ambient Light Sensor** and expand the I²C address on **Overview**. The row shows the source and review status.
 4. Select **Catalog** in the breadcrumb to return to the filtered results. The URL keeps your filters, selected component, hardware version and tab across refreshes.
 
+## Starter catalog
+
+IOT Warehouse owns and maintains the [starter components](src/data/seed.ts), [hardware profiles](src/data/profiles.ts), [starter assemblies](src/data/assemblies.ts) and [build templates](src/shared/builds.ts). Update these definitions directly in this repository.
+
+New workspaces start with a local copy of the catalog. Existing workspaces keep their own records. Startup upgrades untouched revision 1 profiles for the Feather RP2040, RP2040 Shim and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
+
 ## Plan a build
 
 Open **Workbench** and select **Baseline** (Feather RP2040) or **Slim** (RP2040 Shim). Both pair the board with the Silicognition PoE-FeatherWing. Choose **New Baseline build** or **New Slim build** to copy a template, or **New build** to start empty. Each action immediately creates an independent record in the local SQLite workspace. Names use the first available number for each prefix, such as **New Build 1** or **New Baseline Build 2**.
@@ -164,7 +170,6 @@ npm run check
 
 This runs TypeScript checks, builds the production interface and runs the Node test suite. Tests use temporary workspaces. To run the optional browser workflow after building, use `node tests/browser.mjs` with an existing Playwright installation. Set `PLAYWRIGHT_PATH` to its absolute package directory if necessary. Set `CHROME_CHANNEL=chrome` to use installed Chrome. Set `TEST_DEV=1` to run the browser workflow against Vite.
 
-- [Starter catalog](src/data/seed.ts) and [technical profiles](src/data/profiles.ts) define the initial data for new workspaces. Startup upgrades untouched revision 1 profiles for the Feather RP2040, RP2040 Shim and PoE-FeatherWing. Edited or cleared sheets and other revisions are preserved. Other starter changes do not refresh existing records automatically.
 - [Component illustration guide](docs/component-art.md) covers SVG conventions and visual review.
 - [RP2040 Shim pin reference](docs/rp2040-shim.md) maps Feather labels to raw GPIO numbers.
 

@@ -12,4 +12,4 @@
 | SDA, SCL | 16, 17 |
 | SCK, MOSI, MISO, SS (D10) | 10, 11, 12, 21 |
 
-The PoE-FeatherWing example uses D10 for Ethernet chip select (GPIO 21). Warehouse does not import GPIO assignments from iot-planner.
+The PoE-FeatherWing example uses D10 for Ethernet chip select (GPIO 21). IOT Warehouse maintains these assignments in its [hardware profiles](../src/data/profiles.ts).

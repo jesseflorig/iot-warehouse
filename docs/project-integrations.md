@@ -6,7 +6,7 @@ Solid arrows show current relationships, including one-time references. Dashed a
 
 ```mermaid
 flowchart TB
-    planner["iot-planner"] -->|Hardware snapshot| warehouse["IOT Warehouse"]
+    warehouse["IOT Warehouse"]
     firmware["Vanlab IOT"] -->|Board examples| warehouse
     warehouse -.->|Proposed pin map for review| firmware
     inventory["Private device inventory"] -->|Device configuration| firmware
@@ -21,7 +21,7 @@ flowchart TB
 
 ## Current
 
-- **Planning.** The [starter data](../src/data/seed.ts) takes hardware definitions from iot-planner. Vanlab IOT board examples informed the templates. A new workspace receives its own copy. Changes to either source do not sync into saved builds.
+- **Planning.** IOT Warehouse maintains its [starter catalog](../README.md#starter-catalog). Vanlab IOT board examples informed the templates. There is no ongoing synchronization between the projects.
 - **Deployment.** Vanlab IOT builds firmware using separately maintained device configuration. Vanlab manages the network, MQTT broker and Home Assistant. The inventory supplies access requirements. Applying broker permissions is a separate operation.
 - **Dashboard.** FVS Dashboard already reads metrics from Prometheus and camera feeds from Frigate on Vanlab.
 
